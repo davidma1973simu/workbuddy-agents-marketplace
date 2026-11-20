@@ -111,6 +111,15 @@
   .qw{background:linear-gradient(135deg,#0CA678,#09835E);border-radius:var(--r-md);padding:15px 16px;margin-bottom:14px;box-shadow:0 8px 18px rgba(12,166,120,.22)}
   .qw .tag{display:inline-block;font-size:11px;font-weight:800;color:#0B7A5B;background:#fff;padding:3px 11px;border-radius:99px;margin-bottom:9px;letter-spacing:.5px}
   .qw .b{font-size:14.5px;line-height:1.6;font-weight:600;color:#fff}
+  /* 判词是否说到点上：唯一能直接量出「服气度」的地方 */
+  .votebar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-2px 0 14px;
+    padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-md)}
+  .votebar .vt{font-size:13px;color:var(--ink-2);line-height:1.45}
+  .votebar .vb{display:flex;gap:7px;flex:none}
+  .votebar button{font:inherit;font-size:12.5px;font-weight:700;color:var(--accent-d);background:var(--accent-soft);
+    border:none;border-radius:999px;padding:7px 13px;cursor:pointer;transition:background .15s var(--ease)}
+  .votebar button:active{background:#D6EEE3}
+  .votebar button.no{color:var(--mut);background:#F2F1ED}
   .cta{display:block;text-align:center;text-decoration:none;background:var(--ink);color:#fff;font-weight:700;
     padding:15px;border-radius:var(--r-md);margin:6px 0 12px}
   .sharebtn{width:100%;border:1px solid var(--accent);background:#fff;color:var(--accent-d);font-weight:700;
@@ -244,6 +253,29 @@ let LANG=(function(){
 })();
 let EN=LANG==='en';
 let VIEW='home';
+/* ============ 埋点：匿名写入云表 zd_events；失败一律静默，绝不影响诊断流程 ============ */
+const TRACK_SID=(function(){
+  try{ let s=localStorage.getItem('zd_sid'); if(!s){ s='s'+Date.now().toString(36)+Math.random().toString(36).slice(2,7); localStorage.setItem('zd_sid',s); } return s; }
+  catch(e){ return 's0'; }
+})();
+const TRACK_REF=(function(){ try{ return new URLSearchParams(location.search).get('ref')||''; }catch(e){ return ''; } })();
+const _tq=[]; let _tbusy=false; let _tretry=0;
+function track(event,detail){
+  const row={session_id:TRACK_SID,event:event,ref:TRACK_REF||null,lang:LANG,detail:detail||null};
+  if(window.__trackLog)window.__trackLog.push(row);
+  _tq.push(row); if(_tq.length>40)_tq.shift();
+  setTimeout(flushTrack,60);
+}
+async function flushTrack(){
+  if(_tbusy||!_tq.length)return; _tbusy=true;
+  try{
+    const c=await ensureCloud();
+    if(!c){ if(_tretry++<4)setTimeout(flushTrack,3000); return; }
+    _tretry=0;
+    while(_tq.length){ const r=_tq.shift(); try{ await c.database.from('zd_events').insert(r); }catch(e){} }
+  }catch(e){ if(_tretry++<4)setTimeout(flushTrack,3000); }
+  finally{ _tbusy=false; }
+}
 const UI={
   zh:{
     title:'Z含量 · 拍照测一测', brand:'Z含量 · 拍照测', pro:'完整版 Pro →',
@@ -263,14 +295,15 @@ const UI={
     demoFlag:'示例 · 自动演示', lblDemo:'一句话描述它',
     noteRead:'AI 正在读这张图…', noteFilled:'已自动填好 · 正在按这个主题生成 4 个问题…',
     skip:'跳过动画，直接看结果', demoPh:'示例自动播放中…',
-    demoTip:'示例由 AI 实时点评 · 自己测时，回答由你来说',
+    demoTip:'示例自动播放 · 自己测时，回答由你来说',
     backHome:'← 回到首页，重新测一张',
-    aiOn:'AI 诊断 · 免费', aiOff:'AI 未连上 · 本地粗读', of10:'三柱平均 · 满分 10',
+    aiOn:'AI 诊断 · 免费', aiOff:'AI 未连上 · 本地判读', aiOffLogin:'AI 需登录 · 本地判读', of10:'三柱平均 · 满分 10',
     p1:'掌控感', p2:'配得感', p3:'满足感',
     quickTag:'速赢攻略', makeCard:'生成分享卡 ↓', ctaPro:'解锁完整转型专案 →',
     editDesc:'改一条描述，复测 ↺', retryAI:'AI 没连上，重试一次 ↺',
     cardTag:'Z 含量诊断', cardScore:'Z 含量 / 10', cardWeak:'最弱 · ',
-    cardWin:'速赢攻略', qrApp:'测你的一张', qrPro:'看完整转型专案', fileName:'Z含量-'
+    cardWin:'速赢攻略', qrApp:'测你的一张', qrPro:'看完整转型专案', fileName:'Z含量-',
+    voteAsk:'这句话说到点子上了吗？', voteYes:'说到', voteNo:'没说到', voteThx:'记下了，谢谢'
   },
   en:{
     title:'Z Density · Scan it', brand:'Z Density', pro:'Full Pro →',
@@ -291,14 +324,15 @@ const UI={
     demoFlag:'DEMO · auto-play', lblDemo:'One line about it',
     noteRead:'The AI is reading the photo…', noteFilled:'Filled in · writing four questions for it…',
     skip:'Skip ahead to the result', demoPh:'Demo playing…',
-    demoTip:'Live AI commentary · when you scan, you answer',
+    demoTip:'Demo auto-plays · on your own scan, you answer',
     backHome:'← Back home · scan another',
-    aiOn:'AI scan · free', aiOff:'AI offline · rough local read', of10:'Pillar average · out of 10',
+    aiOn:'AI scan · free', aiOff:'AI offline · local read', aiOffLogin:'AI needs sign-in · local read', of10:'Pillar average · out of 10',
     p1:'Control', p2:'Identity', p3:'Delight',
     quickTag:'QUICK WIN', makeCard:'Make the share card ↓', ctaPro:'Unlock the full plan →',
     editDesc:'Edit the description, re-scan ↺', retryAI:'AI didn’t connect — retry ↺',
     cardTag:'Z-DENSITY SCAN', cardScore:'Z score / 10', cardWeak:'Weakest · ',
-    cardWin:'QUICK WIN', qrApp:'Scan yours', qrPro:'See the full plan', fileName:'z-density-'
+    cardWin:'QUICK WIN', qrApp:'Scan yours', qrPro:'See the full plan', fileName:'z-density-',
+    voteAsk:'Did that land?', voteYes:'It landed', voteNo:'Missed', voteThx:'Noted — thanks'
   }
 };
 function t(k){ const d=UI[EN?'en':'zh']; const v=d[k]; return v===undefined?UI.zh[k]:v; }
@@ -390,8 +424,8 @@ function pickVerdict(sc,text){
     return head+' '+tail;
   }
   const head = weak[0]==='control' ? `最弱是掌控：${noun}里每一步都被人替你安排好了。`
-             : weak[0]==='deserved' ? `最弱是配得：${noun}拿在手上，说不出一句"这是我的"。`
-             : `最弱是满足：${noun}用完了，没有一个当下就成立的瞬间。`;
+             : weak[0]==='deserved' ? `最弱是配得：${noun}就在眼前，说不出一句“这是我的”。`
+             : `最弱是满足：${noun}从头到尾，没有一个当下就成立的瞬间。`;
   const tail = avg>=7.5?'三柱都在线，可以往上加码。':avg>=5?'中间地带，只改最弱的那一柱就够。':'先只改最弱的那一柱，别同时动三处。';
   return head+tail;
 }
@@ -403,17 +437,62 @@ function getNoun(t){
   for(const k of keys){ if(hay.indexOf(k)>=0) return k; }
   return EN?'thing':'产品';
 }
+/* 本地引擎：先判品类，再给动作。给早餐建议"换包装"就是品类错位 */
+function getCat(desc){
+  const s=String(desc||'');
+  if(EN){
+    if(/breakfast|buffet|coffee|tea|burger|menu|dish|restaurant|cafe|food|drink|meal|brunch|dessert/i.test(s))return 'food';
+    if(/hotel|lobby|store|shop|gym|studio|clinic|salon|space|room|cabin/i.test(s))return 'space';
+    if(/app|site|platform|game|course|membership|software|subscription|saas/i.test(s))return 'digital';
+    if(/service|workshop|training|class|event|tour|consult|lesson/i.test(s))return 'service';
+    return 'physical';
+  }
+  if(/早餐|自助餐|餐厅|咖啡|奶茶|茶饮|火锅|面包|甜品|小吃|菜品|食堂|餐台|下午茶|酒水|酒吧|酒单|红酒|菜/.test(s))return 'food';
+  if(/酒店|民宿|书店|健身房|展厅|门店|空间|大堂|客房|诊所|理发|美容|瑜伽|商店|街区/.test(s))return 'space';
+  if(/APP|app|App|小程序|软件|平台|游戏|会员|课程|网站|订阅/.test(s))return 'digital';
+  if(/服务|咨询|培训|工作坊|活动|演出|展览|体验课/.test(s))return 'service';
+  return 'physical';
+}
+const QW_ZH={
+  food:{control:['产品转变','撤掉入口的「请从这边取餐」和固定动线，让人自己走一圈再决定先拿什么。'],
+        deserved:['包装转变','把最贵的那几样单独摆一个台：深色石板＋手写产地卡，撤掉满台的促销立牌。'],
+        gratification:['社群转变','餐台上加一个 30 秒就有结果的动作：现切、现淋、现做，让人愿意举手机。']},
+  space:{control:['产品转变','门口留一块自己选位的地方，去掉「必须由人带位」这一步。'],
+         deserved:['包装转变','挑一面最显眼的墙做成能拍的背景：单色、有光、不挂广告。'],
+         gratification:['社群转变','进门 30 秒内给一个小仪式：一杯迎宾饮，或一张手写便签。']},
+  digital:{control:['产品转变','首屏去掉强制引导和默认勾选，让人自己点第一步。'],
+           deserved:['沟通转变','首页做成一张能截图的卡：一句主张加一个数字，别放功能清单。'],
+           gratification:['社群转变','第一次用 30 秒内给一次明确反馈，让人当场想截图。']},
+  service:{control:['产品转变','取消「必须按流程走」的环节，留一条让人自己定的路。'],
+           deserved:['沟通转变','给服务一个能拍下来的凭证：手写卡、盖章或编号。'],
+           gratification:['社群转变','每个环节结束给一句即时确认，让人当场知道成了。']},
+  physical:{control:['产品转变','把默认配置和「推荐套装」去掉，让人先自己选一次，选完再给建议。'],
+            deserved:['包装转变','外壳换单色哑光，只留一个能拍进画面的标识，去掉满身卖点字。'],
+            gratification:['社群转变','开箱第一步加一个 30 秒内能感到的反馈：一声、一味、一束光。']}
+};
+const QW_EN={
+  food:{control:['Product','Kill the "please enter here" sign and the fixed queue path; let people walk the counter first.'],
+        deserved:['Packaging','Give the three best dishes their own table: dark slate, a handwritten origin card, no promo boards.'],
+        gratification:['Community','Add one 30-second beat at the counter — carved, poured, fried to order — worth filming.']},
+  space:{control:['Product','Keep a zone where people pick their own seat; drop the mandatory host walk-in.'],
+         deserved:['Packaging','Turn the most visible wall into a backdrop worth shooting: one colour, good light, no ads.'],
+         gratification:['Community','Give a 30-second ritual at the door: a welcome drink or a handwritten note.']},
+  digital:{control:['Product','Remove the forced tour and pre-ticked defaults; let people tap step one themselves.'],
+           deserved:['Messaging','Make the home screen one screenshot-worthy card: one claim, one number, no feature list.'],
+           gratification:['Community','Land one clear response within 30 seconds of first use, so they screenshot it.']},
+  service:{control:['Product','Drop one mandatory step in the process and leave a path people define themselves.'],
+           deserved:['Messaging','Give the service something photographable: a written card, a stamp, a number.'],
+           gratification:['Community','Close every step with one immediate confirmation, so they know it worked.']},
+  physical:{control:['Product','Cut the pre-set bundles and the upsell line; let people choose once, then suggest.'],
+            deserved:['Packaging','One matte colour, one mark worth showing, and no selling points all over the body.'],
+            gratification:['Community','Make the first 30 seconds after unboxing pay off: a sound, a scent, a light.']}
+};
 function pickQuickwin(sc,desc){
-  const noun=getNoun(desc);
-  const arr=EN
-    ? [['control','Product',`Delete the pre-ticked defaults and the upsell line on the ${noun}: let people choose once, then suggest.`],
-       ['deserved','Packaging',`Re-skin the ${noun} in one matte colour with a single mark that can be shown; drop the promo stickers.`],
-       ['gratification','Community',`Add one 30-second beat inside the ${noun} that gives feedback on the spot, so people want to photograph it.`]]
-    : [['control','产品转变',`把${noun}的默认勾选和推荐话术删掉，改成让人先自己选一次，选完再给建议。`],
-       ['deserved','包装转变',`给${noun}换一套能拍的外观：单色哑光底＋一个可露出的标识，去掉满屏促销字。`],
-       ['gratification','社群转变',`在${noun}的过程里加一个 30 秒内就有反馈的小动作，让人当场想拍一张。`]];
-  arr.sort((a,b)=>sc[a[0]]-sc[b[0]]);
-  return {step:arr[0][1],text:arr[0][2]};
+  const arr=[['control',0],['deserved',1],['gratification',2]].sort((a,b)=>sc[a[0]]-sc[b[0]]);
+  const k=arr[0][0];
+  const tbl=EN?QW_EN:QW_ZH;
+  const pick=(tbl[getCat(desc)]||tbl.physical)[k]||tbl.physical[k];
+  return {step:pick[0],text:pick[1]};
 }
 function pickHeadline(sc,desc){
   const arr=[['control',0],['deserved',1],['gratification',2]];
@@ -428,7 +507,7 @@ function pickHeadline(sc,desc){
   }
   if(avg<4) return `这${noun}，和五十年前好像没什么变化。`;
   if(w==='control') return `这${noun}，每一步都替 TA 想好了。`;
-  if(w==='deserved') return `这${noun}，还停在"够用就好"。`;
+  if(w==='deserved') return `这${noun}，还停在“够用就好”。`;
   return `这${noun}，好是好，就是记不住。`;
 }
 
@@ -975,6 +1054,7 @@ function typeText(el,text,speed){
 async function runDemo(){
   VIEW='demo';
   resetAll(); setSteps(2); S.demo=true; window.__demoAbort=false;
+  track('demo',{v:1});
   $('#screen').innerHTML=`
   <div class="screen">
     <span class="flag">${t('demoFlag')}</span>
@@ -1048,6 +1128,7 @@ function renderDescribe(){
 }
 async function goChat(){
   const nav=NAV;
+  track('start',{has_photo:!!S.photoData,has_desc:!!(S.desc||'').trim()});
   S.desc=$('#desc').value.trim()||S.desc||'';
   if(S.photoReady){ await S.photoReady; }
   S.qi=0;S.answers=[];S.demo=false;window.__demoAbort=false;S.look='';
@@ -1115,6 +1196,8 @@ function computeAndShow(){
       S.verdict=pickVerdict(sc,combined);const qw=pickQuickwin(sc,S.desc);S.step=qw.step;S.quickwin=qw.text;S.ai=false;
     }
     const ty=document.querySelector('.typing');if(ty)ty.remove();
+    const _a=((S.scores.control+S.scores.deserved+S.scores.gratification)/3).toFixed(1);
+    track('scored',{avg:+_a,control:S.scores.control,deserved:S.scores.deserved,gratification:S.scores.gratification,ai:!!S.ai,ans:S.answers.length});
     renderResult();
   });
 }
@@ -1141,19 +1224,27 @@ function renderResult(){
       <figcaption class="cap">${EN?'“'+esc(S.headline)+'”':'「'+esc(S.headline)+'」'}<span class="sign">${t('sign')}</span></figcaption>
     </figure>
     <div class="heroMeta">
-      <span class="flag ${S.ai?'':'off'}">${S.ai?t('aiOn'):t('aiOff')}</span>
+      <span class="flag ${S.ai?'':'off'}">${S.ai?t('aiOn'):(/login_required/.test(window.__cloudErr||'')?t('aiOffLogin'):t('aiOff'))}</span>
       <span class="of10">${t('of10')}</span>
     </div>
     <div class="card"><div class="pillars">${pils}</div></div>
     <div class="verdict">${esc(S.verdict)}</div>
+    ${S.demo?'':`<div class="votebar" id="votebar"><span class="vt">${t('voteAsk')}</span><div class="vb"><button onclick="doVote('yes')">${t('voteYes')}</button><button class="no" onclick="doVote('no')">${t('voteNo')}</button></div></div>`}
     <div class="qw"><span class="tag">${t('quickTag')}</span><div class="b">${esc(S.quickwin)}</div></div>
     <button class="sharebtn" onclick="drawCard()">${t('makeCard')}</button>
-    <a class="cta" href="${PRO_URL}" target="_blank" rel="noopener">${t('ctaPro')}</a>
+    <a class="cta" href="${PRO_URL}" target="_blank" rel="noopener" onclick="track('click_pro',{avg:+((S.scores.control+S.scores.deserved+S.scores.gratification)/3).toFixed(1)})">${t('ctaPro')}</a>
     <button class="retest" onclick="renderDescribe()">${t('editDesc')}</button>
-    ${S.ai?'':'<button class="retest" onclick="computeAndShow()">'+t('retryAI')+'</button>'}
+    ${S.ai?'':(/login_required/.test(window.__cloudErr||'')?'':'<button class="retest" onclick="computeAndShow()">'+t('retryAI')+'</button>')}
   </div>`;
   animateNum($('#avg'),+avg);
   setTimeout(()=>document.querySelectorAll('.bar i').forEach(b=>b.style.width=b.dataset.w+'%'),80);
+}
+/* 服气度投票：一句话是否说到点上，是 MVP 阶段最该量的一个数 */
+function doVote(v){
+  const avg=+(((S.scores||{}).control+(S.scores||{}).deserved+(S.scores||{}).gratification)/3).toFixed(1)||0;
+  track('vote',{vote:v,avg:avg,ai:!!S.ai});
+  const el=$('#votebar');
+  if(el){ el.innerHTML='<span class="vt">'+t('voteThx')+'</span>'; }
 }
 function animateNum(el,to){let v=0;const id=setInterval(()=>{v+=0.2;if(v>=to){v=to;clearInterval(id);}el.textContent=v.toFixed(1);},20);}
 
@@ -1184,7 +1275,24 @@ function drawCover(x,img,X,Y,w,h){
   else { sw=img.width; sh=sw/r; sx=0; sy=(img.height-sh)/2; }
   x.drawImage(img,sx,sy,sw,sh,X,Y,w,h);
 }
-function drawCard(){
+/* 分享二维码带上本人 session id：别人扫码进来，enter 事件就带 ref，可算出 K 因子 */
+function shareUrl(){
+  try{
+    const u=new URL(APP_URL);
+    const sc=new URLSearchParams(location.search).get('sharecode');
+    if(sc)u.searchParams.set('sharecode',sc);
+    u.searchParams.set('ref',TRACK_SID);
+    return u.toString();
+  }catch(e){ return APP_URL; }
+}
+function drawCard(force){
+  /* 弱网下二维码库可能没就绪：先补加载一次，别让分享卡出来是空的 */
+  if(typeof qrcode==='undefined'&&!force&&!window.__qrTried){
+    window.__qrTried=true;
+    const s=document.createElement('script'); s.src='qrcode.js'+(location.search||'');
+    s.onload=()=>drawCard(true); s.onerror=()=>drawCard(true);
+    document.head.appendChild(s); return;
+  }
   const sc=S.scores; const avg=((sc.control+sc.deserved+sc.gratification)/3).toFixed(1);
   const W=1080,H=1560,cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d');
   const px=48,py=48,pw=W-96,ph=580,pr=32;
@@ -1194,7 +1302,7 @@ function drawCard(){
   const pg=x.createLinearGradient(0,py,W,py+ph); pg.addColorStop(0,'#0CA678'); pg.addColorStop(1,'#09835E');
   x.fillStyle=pg; pathRound(x,px,py,pw,ph,pr); x.fill();
   // QR data urls
-  const qrApp=makeQR(APP_URL), qrPro=makeQR(PRO_URL);
+  const qrApp=makeQR(shareUrl()), qrPro=makeQR(PRO_URL);
   const imgs={photo:null,qrApp:null,qrPro:null}; let pending=0;
   const load=(src,key)=>{ if(!src)return; pending++; const im=new Image(); im.onload=()=>{imgs[key]=im;ready();}; im.onerror=ready; im.src=src; };
   const ready=()=>{ if(--pending<=0) paint(); };
@@ -1259,6 +1367,7 @@ function drawCard(){
     x.textAlign='left';
     // download
     const a=document.createElement('a');a.download=t('fileName')+new Date().toISOString().slice(0,10)+'.png';a.href=cv.toDataURL('image/png');a.click();
+    track('share',{avg:+avg});
   }
 }
 
@@ -1274,6 +1383,8 @@ $('#fileCam').addEventListener('change',e=>onFile(e.target.files[0]));
 $('#fileLib').addEventListener('change',e=>onFile(e.target.files[0]));
 setLang(LANG);          /* 应用语言（含链接上的 ?lang=en），再渲染首屏 */
 renderHome();
+track('enter',{v:1});    /* 落地：所有漏斗分母 */
+setTimeout(()=>{ try{ ensureCloud(); }catch(e){} },1200);  /* 预热云端，让后续事件即时落库 */
 /* 隐藏诊断：?diag=1 检查免密钥 LLM 是否连得上 */
 if(/[?&]diag=1/.test(location.search)){ setTimeout(async()=>{
   const out=[]; const c=await ensureCloud();
