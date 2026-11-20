@@ -150,6 +150,12 @@
   .shot{position:relative;margin:0;border-radius:22px;overflow:hidden;background:#DCDAD4;
     box-shadow:0 22px 44px rgba(20,20,20,.17)}
   .shot img{display:block;width:100%;aspect-ratio:3/2;object-fit:cover}
+  .shotOps{position:absolute;top:10px;right:10px;display:flex;gap:6px}
+  .shotOps button{border:none;border-radius:999px;padding:6px 11px;font-size:11.5px;font-weight:700;
+    color:#0E6B50;background:rgba(255,255,255,.9);cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+  .shotOps button:last-child{color:#9B5B52}
+  .addpic{width:100%;border:1.5px dashed #B7D8C9;border-radius:16px;background:#FBFDFC;color:#0E6B50;
+    font-size:14px;font-weight:700;padding:18px;cursor:pointer;margin-bottom:18px}
   .veil{position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.74),rgba(0,0,0,.14) 46%,rgba(0,0,0,0) 64%)}
   .cap{position:absolute;left:16px;right:16px;bottom:15px;color:#fff;font-size:14.5px;font-weight:800;
     line-height:1.45;letter-spacing:-.2px}
@@ -297,6 +303,7 @@ const UI={
     skip:'跳过动画，直接看结果', demoPh:'示例自动播放中…',
     demoTip:'示例自动播放 · 自己测时，回答由你来说',
     backHome:'← 回到首页，重新测一张',
+    imgChange:'↻ 换一张', imgRemove:'删除图片', imgAdd:'＋ 添加 / 拍摄图片',
     aiOn:'AI 诊断 · 免费', aiOff:'AI 未连上 · 本地判读', aiOffLogin:'AI 需登录 · 本地判读', of10:'三柱平均 · 满分 10',
     p1:'掌控感', p2:'配得感', p3:'满足感',
     quickTag:'速赢攻略', makeCard:'生成分享卡 ↓', ctaPro:'解锁完整转型专案 →',
@@ -326,6 +333,7 @@ const UI={
     skip:'Skip ahead to the result', demoPh:'Demo playing…',
     demoTip:'Demo auto-plays · on your own scan, you answer',
     backHome:'← Back home · scan another',
+    imgChange:'↻ Change photo', imgRemove:'Remove photo', imgAdd:'＋ Add / take a photo',
     aiOn:'AI scan · free', aiOff:'AI offline · local read', aiOffLogin:'AI needs sign-in · local read', of10:'Pillar average · out of 10',
     p1:'Control', p2:'Identity', p3:'Delight',
     quickTag:'QUICK WIN', makeCard:'Make the share card ↓', ctaPro:'Unlock the full plan →',
@@ -370,35 +378,128 @@ function resetAll(){S.photo=null;S.photoData=null;S.photoReady=null;S.photoName=
 function asset(p){ return p+(location.search||''); }
 function wait(ms){ return new Promise(r=>setTimeout(r,ms)); }
 
-/* ============ 本地启发式引擎（免费、无 Key、永远可用，作云端降级） ============ */
-const KW={
-  control:[['自由','自主','选择','简单','清晰','安静','自定义','diy','掌控','不催','自助','灵活','轻松','一目了然','自己来'],
-           ['推销','轰炸','复杂','强制','排队','套路','说教','催促','打扰','混乱','被迫','冗长']],
-  deserved:[['高端','质感','设计','精选','身份','限量','仪式','心意','独特','高级','匠心','格调','小众','审美','高级感'],
-            ['廉价','便宜','将就','随便','山寨','土','低端','廉价感']],
-  grat:[['即时','惊喜','赠','打卡','盲盒','彩蛋','快乐','治愈','小确幸','反馈','互动','好玩','趣味','暖'],
-        ['等待','无聊','失望','漫长','冷漠','无趣']]
+/* ============ 本地判读引擎：按同一套锚点找证据定档（AI 未连上时用） ============ */
+const RX_L={
+  control:{
+    auto:/全按我的来|想怎么改|自己全定|我说了算|全是我定|想换就换|自己配的|全自己装/,
+    mod:/可换|能换|自己改|自己装|换配件|重配|重设|组装/,
+    pref:/自己选|自己挑|我选的|我挑的|自选|自己勾|甜度|冰量|口味|尺寸|颜色|规格/,
+    herd:/跟着人流|被人流|催着|被安排|没人问|没得选|别人给|别人送|公司发|套餐里|统一配|推着走|只能这样/
+  },
+  deserved:{
+    asked:/问我在哪买|求推荐|要链接|跟着买|来问我|学我|问我怎么/,
+    seen:/有人问|被夸|被认出|有人拍|有人借/,
+    shame:/不好意思|丢人|不敢|怕被看见|拿不出手|藏着|遮|难为情/,
+    plain:/不会拍|懒得拍|没人看|普通|一般|像食堂|说不上|没什么特别|不值得/
+  },
+  grat:{
+    retell:/录下来|录了|分享给|发给|讲给|安利|推荐给|发朋友圈/,
+    hold:/每次|一直|稳定|还是会|都开心|都舒服/,
+    fade:/两天就没|就那样|一般般|后来就没|久了就没/,
+    none:/没有|不会|一点都|没感觉|没印象|无聊|麻烦|难受|腻/,
+    good:/好吃|不错|挺好|还行|喜欢|舒服/
+  }
 };
-const KW_EN={
-  control:[['choose','chose','my own','myself','custom','simple','quiet','free','flexible','at my pace','easy'],
-           ['pushy','forced','queue','default','script','crowd','confusing','slow','upsell']],
-  deserved:[['premium','quality','design','limited','ritual','unique','craft','taste','niche','beautiful'],
-            ['cheap','flimsy','generic','tacky','knockoff','plain']],
-  grat:[['instant','surprise','gift','reward','fun','joy','delight','feedback','playful','warm'],
-        ['wait','boring','disappoint','slow','cold','dull']]
+const RX_LE={
+  control:{
+    auto:/my call|i decide|i set|all mine|fully mine|change whatever|no one tells|everything myself|i chose it/i,
+    mod:/swap|replac|switch|modul|customi[sz]|rebuild|reconfigur|assemble/i,
+    pref:/sugar|ice|sweetness|size|flavou?r|colou?r|pick my|choose my|i picked|i chose/i,
+    herd:/follow(ed|ing)? the crowd|herded|ushered|pushed through|no one asked|no choice|handed to me|company gave|forced|only option|had to take|set menu|pre-?set/i
+  },
+  deserved:{
+    asked:/asked where|where did you get|recommend|how do i|asked me|wanted one|copy me/i,
+    seen:/someone asked|compliment|recognised|recognized|borrowed|photographed it/i,
+    shame:/embarrass|ashamed|hide|hiding|wouldn'?t want anyone|too ugly|cover it|tuck it|awkward to show/i,
+    plain:/wouldn'?t post|can'?t be bothered|nobody would look|plain|generic|like a canteen|nothing special/i
+  },
+  grat:{
+    retell:/recorded|replayed|shared it|told my friends|recommended it|posted it/i,
+    hold:/every time|always|consistent|still do|still feels/i,
+    fade:/two days|lost it|wore off|faded|got bored|wears off/i,
+    none:/none|no surprise|nothing memorable|forgettable|boring|hassle|unpleasant|sickly/i,
+    good:/good|nice|decent|fine|tasty|comfortable/i
+  }
 };
-function hash(str){let h=0;for(let i=0;i<str.length;i++){h=(h<<5)-h+str.charCodeAt(i);h|=0;}return Math.abs(h);}
-function scorePillar(name,text){
-  const [pos,neg]=(EN?KW_EN:KW)[name];let s=4.6;
-  const hay=EN?String(text||'').toLowerCase():String(text||'');
-  pos.forEach(w=>{if(hay.includes(w))s+=0.7;});
-  neg.forEach(w=>{if(hay.includes(w))s-=0.8;});
-  const jitter=((hash(text+name)%100)/100-0.5)*1.1;
-  s+=jitter;
-  return Math.max(1,Math.min(10,+s.toFixed(1)));
+/* 同一条回答里同时有正反描述时，按最具体的行为判档，不按最狠的词 */
+function bandOf(kind,txt){
+  const h=String(txt||''), r=EN?RX_LE:RX_L, t=k=>r[kind][k].test(h);
+  if(kind==='control'){
+    if(t('auto'))return 9;
+    if(t('mod'))return 7;
+    if(t('herd'))return /没得选|只能这样|没人问|别人给|别人送|公司发|推着走|no choice|only option|forced|handed to me/.test(h)?1:3;
+    if(t('pref'))return 5;
+    return 3;
+  }
+  if(kind==='deserved'){
+    if(t('asked'))return 9;
+    if(t('seen'))return 7;
+    if(t('shame'))return 1;
+    if(t('plain'))return 3;
+    return 3;
+  }
+  if(t('retell'))return 9;
+  if(t('hold')&&!t('fade'))return 7;
+  if(t('fade'))return 5;
+  if(t('none'))return t('good')?3:1;
+  if(t('good'))return 5;
+  return 3;
 }
-function localScores(text){
-  return {control:scorePillar('control',text),deserved:scorePillar('deserved',text),gratification:scorePillar('grat',text)};
+function scoreOf(kind,txt){
+  const b=bandOf(kind,txt), h=String(txt||''), r=EN?RX_LE:RX_L;
+  const pos={control:['auto','mod','pref'],deserved:['asked','seen'],grat:['retell','hold']}[kind]||[];
+  const neg={control:['herd'],deserved:['shame','plain'],grat:['none','fade']}[kind]||[];
+  let adj=0;
+  pos.forEach(k=>{if(r[kind][k].test(h))adj+=0.15;});
+  neg.forEach(k=>{if(r[kind][k].test(h))adj-=0.15;});
+  adj=Math.max(-0.4,Math.min(0.4,adj));
+  return +Math.max(1,Math.min(10,b+adj)).toFixed(1);
+}
+/* 兼容两种入参：4 条回答数组（新），或一整段文字（旧调用） */
+function localScores(answers){
+  if(!Array.isArray(answers)){
+    const t=String(answers||'');
+    return {control:scoreOf('control',t),deserved:scoreOf('deserved',t),gratification:scoreOf('grat',t)};
+  }
+  const a=i=>String((answers[i]&&answers[i].a)||'');
+  return {control:scoreOf('control',a(0)),deserved:scoreOf('deserved',a(1)),gratification:scoreOf('grat',a(2)+' '+a(3))};
+}
+function quoteOf(a){
+  const s=String(a||'').replace(/\s+/g,' ').trim();
+  const first=(s.split(/[。；;！!？?，,]/)[0]||s).trim();
+  return first.slice(0,EN?34:16);
+}
+/* 本地判词：点名用户自己的那句话，说法随档位变，不能高分还套低分的词 */
+const V_CLAUSE={
+  zh:{
+    control:{hi:'能自己定，只是还没彻底',mh:'大体能自己定，关键处还留着默认值',mid:'能选，但选的全是它摆好的那几样',low:'只能从现成的里挑一个，改不了任何一步',min:'没有一步是你自己定的'},
+    deserved:{hi:'已经有人认出来了，还能再往前一步',mh:'有人看见，也有人问起',mid:'看得过去，但没人追问',low:'只是普通，普通到没人多看一眼',min:'没给你一个想让人看见的理由'},
+    gratification:{hi:'爽点站得住，还能再密一点',mh:'每次都有，但还不够狠',mid:'爽点有，两天就过去了',low:'有设计，但当场没成立',min:'整个过程没有一个当下就成立的瞬间'}
+  },
+  en:{
+    control:{hi:'they can set it, just not all the way',mh:'mostly their call, with defaults left in',mid:'they can tweak a preference, not the structure',low:'they pick from what is already laid out',min:'not one step was theirs to set'},
+    deserved:{hi:'people already ask about it — push it further',mh:'it gets seen, and gets asked about',mid:'it passes, but nobody asks twice',low:'plain enough that nobody looks',min:'nothing here is worth being seen with'},
+    gratification:{hi:'the payoff holds — make it denser',mh:'it lands each time, just not hard',mid:'one good moment, gone in two days',low:'the intent is there, the moment is not',min:'nothing lands while it happens'}
+  }
+};
+const V_LABEL={zh:{control:'掌控',deserved:'配得',gratification:'满足'},en:{control:'control',deserved:'identity',gratification:'delight'}};
+function vBin(sc){ return sc>=7.5?'hi':sc>=6?'mh':sc>=4.5?'mid':sc>=2.5?'low':'min'; }
+function localVerdict(sc,answers,desc){
+  const arr=[['control',0],['deserved',1],['gratification',2]].sort((x,y)=>sc[x[0]]-sc[y[0]]);
+  const k=arr[0][0], v=sc[k];
+  const q=quoteOf(((answers&&answers[arr[0][1]])||{}).a);
+  const noun=getNoun(desc);
+  if(!q)return pickVerdict(sc,desc);
+  const lang=EN?'en':'zh';
+  const clause=V_CLAUSE[lang][k][vBin(v)];
+  const avg=(sc.control+sc.deserved+sc.gratification)/3;
+  const allHigh=sc.control>=7&&sc.deserved>=7&&sc.gratification>=7;
+  if(EN){
+    if(allHigh)return `All three hold (${avg.toFixed(1)}). Weakest is ${V_LABEL.en[k]} at ${v.toFixed(1)} — ${clause}.`;
+    return `Weakest is ${V_LABEL.en[k]} — ${clause}.`;
+  }
+  if(allHigh)return `三柱都在线（${avg.toFixed(1)}），最弱是${V_LABEL.zh[k]} ${v.toFixed(1)}：${clause}。`;
+  return `最弱是${V_LABEL.zh[k]}：${clause}。`;
 }
 function pillarWhy(name,sc){
   if(EN){
@@ -431,8 +532,8 @@ function pickVerdict(sc,text){
 }
 function getNoun(t){
   if(!t)return EN?'product':'产品';
-  const keys=EN?['cup','mug','watch','keyboard','headphone','phone','bottle','bowl','shirt','shoe','bag','burger','coffee','tea','breakfast','buffet','hotel','course','app','chair','lamp','box']
-               :['早餐','自助餐','餐厅','奶茶','咖啡','店','APP','小程序','课程','会员','礼盒','耳机','手机','游戏','护肤品','口红','球鞋','手表','腕表','盲盒','手办','周边','社群','服务','品牌','活动','杯'];
+  const keys=EN?['laptop','notebook','desktop','monitor','keyboard','mouse','headphone','phone','cup','mug','watch','bottle','bowl','shirt','shoe','bag','burger','coffee','tea','breakfast','buffet','hotel','course','app','chair','lamp','box']
+               :['笔记本电脑','笔记本','电脑','台式机','平板','键盘','鼠标','耳机','手机','早餐','自助餐','餐厅','奶茶','咖啡','店','APP','小程序','课程','会员','礼盒','游戏','护肤品','口红','球鞋','手表','腕表','盲盒','手办','周边','社群','服务','品牌','活动','杯'];
   const hay=EN?String(t).toLowerCase():t;
   for(const k of keys){ if(hay.indexOf(k)>=0) return k; }
   return EN?'thing':'产品';
@@ -506,7 +607,7 @@ function pickHeadline(sc,desc){
     return `Good, but you won't remember it.`;
   }
   if(avg<4) return `这${noun}，和五十年前好像没什么变化。`;
-  if(w==='control') return `这${noun}，每一步都替 TA 想好了。`;
+  if(w==='control') return `这${noun}，从头到尾没让你自己定。`;
   if(w==='deserved') return `这${noun}，还停在“够用就好”。`;
   return `这${noun}，好是好，就是记不住。`;
 }
@@ -556,14 +657,15 @@ function pickNeeds(text){
 function objOf(desc){
   const d=desc||'';
   if(EN){
-    const ek=['mug','cup','bottle','tumbler','bowl','plate','tray','watch','keyboard','headphone','phone','laptop','chair','desk','lamp','shoe','bag','jacket','shirt','burger','coffee','tea','cake','box','package','app','store','counter','menu'];
+    const ek=['breakfast','buffet','brunch','lunch','dinner','restaurant','cafe','meal','dish','mug','cup','bottle','tumbler','bowl','plate','tray','watch','keyboard','headphone','phone','laptop','chair','desk','lamp','shoe','bag','jacket','shirt','burger','coffee','tea','cake','box','package','app','store','counter','menu','room','ticket','course'];
     const h=d.toLowerCase();
     for(const k of ek) if(h.indexOf(k)>=0) return k;
     return 'thing';
   }
-  const keys=['保温杯','马克杯','杯子','杯','碗','盘','托盘','餐具','咖啡','茶','酒','瓶','盒','袋','衣','鞋','包','耳机','手机','电脑','键盘','椅子','桌','灯','花','书','票','菜单','包装','礼盒','海报','玩偶','手办','香','口红','面霜','门店','柜台','小程序','App'];
+  const keys=['早餐','自助餐','午餐','晚餐','餐台','套餐','菜','咖啡','奶茶','茶饮','茶','酒水','酒','面包','甜品','保温杯','马克杯','杯子','杯','碗','盘','托盘','餐具','瓶','盒','袋','衣','鞋','包','耳机','手机','电脑','键盘','椅子','桌','灯','花','书','票','菜单','包装','礼盒','海报','玩偶','手办','香','口红','面霜','客房','房间','大堂','门店','柜台','空间','课程','活动','服务','小程序','App','APP'];
   for(const k of keys) if(d.indexOf(k)>=0) return k;
-  return '东西';
+  const seg=(d.split(/[，,。；;、]/).pop()||'').replace(/[的话了和与及一份个家款]/g,'').trim();
+  return seg?seg.slice(-4):'东西';
 }
 function detailOf(desc){
   const d=desc||'';
@@ -582,16 +684,16 @@ function localQs(desc){
       qs:[
         `Was this ${o} yours to pick, or was it handed to you?`,
         'Is there a side of it you would rather people did not see?',
-        `If it cost twice as much, would that feel fair or a rip-off?`,
-        `What would have to happen for you to photograph it?`
+        'Does anything land while you use it, right there in the moment?',
+        'Would you photograph it, or bring it up with someone?'
       ]};
   }
   return {look:d?d.replace(/[。.；;]\s*$/,''):'这张图里的东西',
     qs:[
-      `这个${o}，是你自己挑的，还是别人给的？`,
+      `这个${o}，是你自己挑的，还是别人安排给你的？`,
       det?`${det}那一面，你愿意让别人看到吗？`:'它身上有没有哪一面，你不太想让别人看到？',
-      `为它多花一半的钱，你觉得值，还是冤？`,
-      `哪一刻，你会想拍它一张？`
+      `用它的过程里，有没有哪一下让你当场就高兴？`,
+      `你会主动拍它、或者跟人提一句吗？`
     ]};
 }
 
@@ -1034,6 +1136,15 @@ function onFile(f){
   S.photoReady=normImage(f).then(d=>{S.photoData=d;return d;}).catch(()=>null);
   renderDescribe();
 }
+/* 撤换 / 删除图片：删后留在描述页，可重新添加；换图回首页用双入口重选 */
+function keepDesc(){ const e=$('#desc'); if(e) S.desc=e.value.trim(); }
+function removePhoto(){
+  keepDesc();
+  if(S.photo){ try{URL.revokeObjectURL(S.photo);}catch(e){} }
+  S.photo=null;S.photoData=null;S.photoReady=null;S.photoName='';S.look='';
+  renderDescribe();
+}
+function changePhoto(){ keepDesc(); renderHome(); }
 
 /* ============ 示例 Demo：电脑自动填、自动问、自动答，用户只看 ============ */
 async function loadDemoPhoto(){
@@ -1119,7 +1230,9 @@ function renderDescribe(){
   $('#screen').innerHTML=`
   <div class="screen">
     <span class="flag">${t('flagScan')}</span>
-    ${S.photo?`<figure class="shot" style="margin-bottom:18px"><img src="${S.photo}" alt=""></figure>`:''}
+    ${S.photo?`<figure class="shot" style="margin-bottom:18px"><img src="${S.photo}" alt="">
+      <div class="shotOps"><button type="button" onclick="changePhoto()">${t('imgChange')}</button><button type="button" onclick="removePhoto()">${t('imgRemove')}</button></div></figure>`
+      :`<button type="button" class="addpic" onclick="pickLib()">${t('imgAdd')}</button>`}
     <label class="lbl">${t('lblDesc')}</label>
     <textarea id="desc" placeholder="${t('phDesc')}">${esc(S.desc)}</textarea>
     <button class="next" onclick="goChat()">${t('btnStart')}</button>
@@ -1186,14 +1299,14 @@ function computeAndShow(){
       S.verdict=res.verdict||pickVerdict(S.scores,combined);S.quickwin=res.quickwin||pickQuickwin(S.scores,S.desc).text;
       S.step=res.step||'产品转变';S.ai=true;
     }else{
-      const sc=localScores(combined);
-      const q=i=>{const raw=(S.answers[i]&&S.answers[i].a)||'';return raw.replace(/\s+/g,' ').trim().slice(0,EN?46:12);};
+      const sc=localScores(S.answers);
+      /* 柱下写"为什么给这个分"的档位解释，不引用用户原话：原话里可能有吐槽、口头禅，印上去像 AI 在胡说 */
       S.scores=sc;
-      S.control_why=(q(0)?q(0):pillarWhy('control',sc.control));
-      S.deserved_why=(q(1)?q(1):pillarWhy('deserved',sc.deserved));
-      S.grat_why=(q(2)?q(2):pillarWhy('gratification',sc.gratification));
+      S.control_why=pillarWhy('control',sc.control);
+      S.deserved_why=pillarWhy('deserved',sc.deserved);
+      S.grat_why=pillarWhy('gratification',sc.gratification);
       S.headline=pickHeadline(sc,S.desc);
-      S.verdict=pickVerdict(sc,combined);const qw=pickQuickwin(sc,S.desc);S.step=qw.step;S.quickwin=qw.text;S.ai=false;
+      S.verdict=localVerdict(sc,S.answers,S.desc);const qw=pickQuickwin(sc,S.desc);S.step=qw.step;S.quickwin=qw.text;S.ai=false;
     }
     const ty=document.querySelector('.typing');if(ty)ty.remove();
     const _a=((S.scores.control+S.scores.deserved+S.scores.gratification)/3).toFixed(1);
