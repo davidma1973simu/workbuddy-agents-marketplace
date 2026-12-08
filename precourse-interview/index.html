@@ -1,0 +1,2667 @@
+<!DOCTYPE html>
+<!--
+  课前访谈模板 · 四课程（MENTA / 玛雅足球 / 希望行军 / 七创奇迹）
+  课程以标签页区分；每个课程内可选学员 / 高层 / HR 三个访谈层级，结构一致、数据隔离。
+  字段约定：data-course / data-level / data-section-id，AI 总结与存储按课程+项目+层级隔离。
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>习智场景化模拟学习 课前访谈</title>
+<script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
+<style>
+  :root{
+    --navy:#1E3A5F; --teal:#2E7D8F; --coral:#D9786B; --amber:#C8871E;
+    --ink:#1B2733; --muted:#6B7787; --line:#DCE3EC; --bg:#F5F7FA; --card:#FFFFFF;
+    --panel:#EEF3F8; --ok:#0E6B50;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.65;font-size:14px}
+  .top{background:linear-gradient(135deg,#16314F,#1E3A5F);color:#fff;padding:24px 28px}
+  .top .wrap{max-width:980px;margin:0 auto}
+  .kicker{font-size:12px;letter-spacing:2px;color:#A9C6DA;margin-bottom:6px}
+  h1{font-size:22px;margin:0 0 6px;font-weight:700}
+  .top p{margin:0;color:#C8D8E7;font-size:13px}
+  .wrap{max-width:980px;margin:0 auto;padding:22px 28px 48px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin-bottom:16px}
+  h2{font-size:15px;color:var(--navy);margin:0 0 12px;padding-bottom:8px;border-bottom:2px solid var(--panel)}
+  h3{font-size:14px;color:var(--navy);margin:16px 0 6px}
+  label{display:block;font-size:12px;font-weight:600;color:#415066;margin:10px 0 5px}
+  input,textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 11px;font-family:inherit;font-size:13px;color:var(--ink);background:#fff}
+  textarea{resize:vertical;min-height:56px;line-height:1.6}
+  input:focus,textarea:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3px rgba(46,125,143,.1)}
+  .meta{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  @media(max-width:720px){.meta{grid-template-columns:1fr 1fr}}
+  .note{background:var(--panel);border-left:4px solid var(--teal);border-radius:8px;padding:12px 14px;font-size:12.5px;color:#33465E}
+  .script{background:#FFF8F0;border-left:4px solid var(--amber);border-radius:8px;padding:12px 14px;font-size:13px;color:#5C4320}
+  .section{position:relative;padding-left:56px}
+  .num{position:absolute;left:0;top:0;font-size:34px;line-height:1;font-weight:800;color:var(--coral);opacity:.85}
+  .why{font-size:12.5px;color:var(--muted);margin:0 0 10px}
+  ol,ul{margin:6px 0 10px;padding-left:20px}
+  li{margin:5px 0}
+  .q{color:#25384A}
+  .follow{font-size:12.5px;color:#6B4E18;background:#FCF6EA;border-radius:7px;padding:8px 11px;margin:8px 0}
+  .key-q{background:#FFF4DE;border-left:4px solid var(--amber);border-radius:6px;padding:8px 11px;margin:9px 0;font-weight:600;color:#5C4320;list-style:none}
+  .key-tag{display:inline-block;background:var(--amber);color:#fff;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:10px;margin-right:7px;vertical-align:1px}
+  .ai-status{font-size:12px;color:var(--muted);margin-left:10px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:720px){.grid2{grid-template-columns:1fr}}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;margin-top:10px}
+  button{border:1px solid var(--navy);background:var(--navy);color:#fff;border-radius:8px;padding:9px 15px;font-size:13px;font-weight:600;cursor:pointer}
+  button.ghost{background:#fff;color:var(--navy)}
+  .foot{text-align:center;color:var(--muted);font-size:11.5px;margin-top:20px}
+  @media print{
+    body{background:#fff}
+    .top{background:#1E3A5F!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .toolbar{display:none}
+    .card{break-inside:avoid;box-shadow:none}
+  }
+
+  /* 课程 → 项目 → 层级 → 学员：逐级折叠，默认收起 */
+  .course-tabs{display:flex;gap:8px;max-width:900px;margin:18px auto 0;padding:0 24px}
+  .course-tab{border:1px solid var(--line);border-bottom:3px solid transparent;background:#E8EEF5;color:#5A6B7D;border-radius:10px 10px 0 0;padding:10px 22px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit}
+  .course-tab.active{background:#fff;color:var(--navy);border-color:var(--line);border-bottom-color:var(--amber)}
+  .course-pane{display:none;max-width:900px;margin:0 auto;padding:20px 24px 56px}
+  .course-pane.active{display:block}
+  .course-intro{background:#fff;border:1px solid var(--line);border-left:4px solid var(--amber);border-radius:10px;padding:15px 18px;margin-bottom:16px}
+  .course-intro h2{font-size:17px;color:var(--navy);margin:0 0 5px}
+  .course-intro p{font-size:12.5px;line-height:1.7;color:#4A5B6E;margin:0}
+  .stage{margin:0 0 10px;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .stage.hidden{display:none}
+  .stage-head{width:100%;display:flex;align-items:center;gap:10px;text-align:left;border:0;background:#F7F9FC;padding:12px 16px;cursor:pointer;font-family:inherit;color:var(--navy)}
+  .stage-head:hover{background:#F1F5FA}
+  .stage-head .step{width:22px;height:22px;flex:none;border-radius:50%;background:var(--navy);color:#fff;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+  .stage-head .stage-title{font-size:14px;font-weight:700}
+  .stage-head .stage-meta{font-size:12px;color:var(--muted);margin-left:auto}
+  .stage-head .chev{font-size:14px;color:var(--muted);transition:transform .15s}
+  .stage.collapsed .chev{transform:rotate(-90deg)}
+  .stage.collapsed .stage-body{display:none}
+  .stage-body{padding:14px 16px 16px}
+  .project-list{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+  .project-empty{font-size:12.5px;color:#6B7787;padding:2px 0 10px}
+  .project-row{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:9px 12px;background:#fff}
+  .project-row.selected{border-color:var(--navy);background:#F4F8FD}
+  .project-open{flex:1;text-align:left;border:0;background:none;font-family:inherit;font-size:13px;color:var(--ink);cursor:pointer;padding:0}
+  .project-open b{color:var(--navy)}
+  .project-row .mini-link{border:0;background:none;color:var(--muted);font-size:11.5px;cursor:pointer;font-family:inherit;padding:2px 4px}
+  .project-row .mini-link:hover{color:var(--navy)}
+  .new-project{display:flex;gap:8px;flex-wrap:wrap}
+  .new-project input{flex:1;min-width:180px;border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-family:inherit;font-size:12.5px}
+  .new-project button{padding:8px 14px;font-size:12.5px}
+  .level-list{display:flex;gap:8px;flex-wrap:wrap}
+  .level-btn{border:1px solid var(--line);background:#F4F7FA;color:#617184;border-radius:8px;padding:8px 16px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit}
+  .level-btn.active{background:var(--navy);border-color:var(--navy);color:#fff}
+  .level-btn.wait{opacity:.45;cursor:not-allowed}
+  .level-tip{font-size:11.5px;color:var(--muted);margin:10px 0 0}
+  .resp-tabs{display:flex;gap:6px;flex-wrap:wrap}
+  .resp-tab{border:1px solid var(--line);background:#F4F7FA;color:#617184;border-radius:8px;padding:7px 14px;font-size:12.5px;font-weight:600;font-family:inherit}
+  .resp-tab.active{background:#fff;color:var(--navy);border-color:var(--navy);box-shadow:inset 0 -3px 0 var(--amber)}
+  .resp-tab.all{border-color:#D8B06A;color:#8A6218}
+  .resp-tab.all.active{background:#FFF8EC;color:#7A5410}
+  .level-group.hidden{display:none}
+  .resp-pane{display:none;padding-top:14px}
+  .resp-pane.active{display:block}
+  .aggregate-intro{background:#F3F7FB;border-left:4px solid var(--teal);border-radius:8px;padding:12px 14px;font-size:12.5px;color:#33465E;margin-bottom:14px}
+  .global-tools{max-width:900px;margin:0 auto;padding:0 24px 40px}
+  .global-tools .toolbar{justify-content:flex-start}
+  .save-status{font-size:11.5px;color:#0E6B50;font-weight:600}
+  @media(max-width:720px){.course-tabs{padding:0 12px}.course-tab{padding:9px 13px;font-size:12.5px}.course-pane{padding:14px 12px 36px}.global-tools{padding:0 12px 28px}}
+  @media print{
+    .course-tabs,.stage-head,.new-project,.project-list,.project-empty,.level-list,.level-tip,.resp-tabs,.global-tools{display:none!important}
+    .course-pane{display:none!important;padding:0!important}
+    .course-pane.active{display:block!important}
+    .stage{display:none!important;border:0!important}
+    .resp-pane{display:none!important;padding:0!important}
+    .resp-pane.active{display:block!important}
+  }
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="wrap">
+    <div class="kicker">课前访谈 · PRE-COURSE INTERVIEW</div>
+    <h1>习智场景化模拟学习 课前访谈</h1>
+    <p>本页不上传、不留存，关闭即清空。请在完成访谈总结并下载 Word 文件后再关闭。</p>
+  </div>
+</div>
+
+<div class="course-tabs">
+  <button type="button" class="course-tab active" data-course="MENTA">MENTA</button>
+  <button type="button" class="course-tab" data-course="玛雅足球">玛雅足球</button>
+  <button type="button" class="course-tab" data-course="希望行军">希望行军</button>
+  <button type="button" class="course-tab" data-course="七创奇迹">七创奇迹</button>
+</div>
+
+<div class="course-pane active" data-key="M" data-course="MENTA">
+  <div class="course-intro"><h2>MENTA</h2><p>销售和专业服务型组织的销售策略与全局经营沙盘。围绕客户价值偏好、竞争优势与四线指标，在模拟经营中练习从局部视角走向全局决策。</p></div>
+  <div class="stage" data-stage="project">
+    <button type="button" class="stage-head" data-stage-head="project"><span class="step">1</span><span class="stage-title">客户 / 项目</span><span class="stage-meta" id="M_projectCount"></span><span class="chev">⌄</span></button>
+    <div class="stage-body">
+      <div class="project-list" id="M_projectList"></div>
+      <div class="new-project"><input id="M_newProjectName" placeholder="输入客户 / 项目名称"><button type="button" id="M_addProject">新建项目</button></div>
+    </div>
+  </div>
+  <div class="stage" data-stage="level">
+    <button type="button" class="stage-head" data-stage-head="level"><span class="step">2</span><span class="stage-title">访谈层级</span><span class="stage-meta" id="M_levelMeta"></span><span class="chev">⌄</span></button>
+    <div class="stage-body">
+      <div class="level-list" id="M_levelList"></div>
+      <p class="level-tip">选择层级后填写对应访谈；学员可录 2–3 人并生成汇总。</p>
+    </div>
+  </div>
+  <div class="stage collapsed" data-stage="respondent">
+    <button type="button" class="stage-head" data-stage-head="respondent"><span class="step">3</span><span class="stage-title">访谈对象</span><span class="stage-meta" id="M_respMeta"></span><span class="chev">⌄</span></button>
+    <div class="stage-body">
+      <div class="resp-tabs" id="M_respTabs"></div>
+    </div>
+  </div>
+  <div class="resp-library"><div class="level-group" data-level-group="学员">
+  <div class="resp-pane" data-level="学员" data-resp="1">
+<!-- 基本信息：字段固定，便于汇总 -->
+  <div class="card" data-course="MENTA" data-level="学员" data-section-id="M00">
+    <h2>0 · 访谈信息</h2>
+    <div class="meta">
+      <div><label>受访者</label><input placeholder="姓名 /  anonymized"></div>
+      <div><label>岗位</label><input placeholder="如：大客户经理 / 交付负责人"></div>
+      <div><label>行业 / 业务</label><input placeholder="如：银行对公 / 制造业服务"></div>
+      <div><label>访谈人 / 日期</label><input placeholder="访谈人 / YYYY-MM-DD"></div>
+    </div>
+    <div class="note" style="margin-top:14px">
+      <b>操作规则：</b>总时长 30–40 分钟。前 7 个模块不要介绍课程细节，只问工作事实；第 8 个模块再简介课程并问期待。
+      追问具体事件，不评判、不说教。逐字记录关键原话，尤其记录「损失、代价、两难」的表达。
+    </div>
+    <h3>开场话术</h3>
+    <div class="script">
+      “感谢你抽时间。我们在设计一门关于商业敏锐度与全局经营的沙盘课程，想先听一线真实的工作场景，而不是先给你讲课程。
+      你只需要按日常事实回答，越具体越好。访谈内容只用于课程设计，会做匿名处理。”
+    </div>
+  </div>
+<!-- 1 工作职责 -->
+  <div class="card section" data-course="MENTA" data-level="学员" data-section-id="M01">
+    <span class="num">1</span>
+    <h2>工作职责</h2>
+    <p class="why">目的：确认受访者的工作内容、范围与类别，建立后续所有回答的语境。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>请用一句话说明你的职责：你对什么结果负责，不对什么结果负责？</li>
+      <li>你的工作属于哪一类：客户获取、方案设计、项目交付、内部运营、团队管理，还是多类叠加？</li>
+      <li>你和哪些部门/角色有固定的协作关系？边界在哪里，哪里最容易扯皮？</li>
+      <li>如果把你的工作拆成“日常动作”和“关键决策”，各占多少时间？</li>
+    </ol>
+    <div class="follow">追问：能举一个上周的具体例子吗？这件事最后由谁拍板？</div>
+    <div class="grid2">
+      <div><label>记录 · 职责与边界</label><textarea placeholder="逐字记录职责、范围、协作边界、真实例子"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+<!-- 2 业绩产出 -->
+  <div class="card section" data-course="MENTA" data-level="学员" data-section-id="M02">
+    <span class="num">2</span>
+    <h2>业绩产出</h2>
+    <p class="why">目的：对齐高层期待、考核指标与长期/短期产出，映射到课程的财务价值、成长价值与安全价值。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li>高层对你最直接的期待是什么？用他们原话怎么说？</li>
+      <li class="key-q"><span class="key-tag">重点</span>你的考核指标有哪些？哪个是硬指标，哪个实际更重要？</li>
+      <li>当期指标和长期指标冲突时，你通常怎么取舍？举一次真实经历。</li>
+      <li>除了数字结果，你的工作还产出什么被组织长期记住的东西？</li>
+    </ol>
+    <div class="follow">追问：如果只保一个指标，你保哪个？为什么？这个选择让谁不满意？</div>
+    <div class="grid2">
+      <div><label>记录 · 期待与指标</label><textarea placeholder="当期/长期指标、硬指标、冲突案例、取舍代价"></textarea></div>
+      <div><label>待验证假设</label><textarea placeholder="访谈后需要向HR或高层确认的信息"></textarea></div>
+    </div>
+  </div>
+<!-- 3 主要活动 -->
+  <div class="card section" data-course="MENTA" data-level="学员" data-section-id="M03">
+    <span class="num">3</span>
+    <h2>主要活动</h2>
+    <p class="why">目的：识别日常关键任务和资源配置方式，为沙盘“季度运营闭环”提供现实对照。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>一个典型季度里，你反复做的三件事是什么？按耗时排序。</li>
+      <li>哪些活动创造价值，哪些活动只是“不得不做”？</li>
+      <li>你手上的资源（人、钱、时间、数据）够不够？缺口通常出现在哪一步？</li>
+      <li>最近一次资源不足时，你放弃了什么？代价是什么？</li>
+    </ol>
+    <div class="follow">追问：把这件事从头到尾讲一遍——谁提出、谁批准、谁执行、谁验收？</div>
+    <div class="grid2">
+      <div><label>记录 · 关键活动与资源</label><textarea placeholder="活动清单、时间占比、资源缺口、放弃项与代价"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+<!-- 4 客户理解 -->
+  <div class="card section" data-course="MENTA" data-level="学员" data-section-id="M04">
+    <span class="num">4</span>
+    <h2>客户理解</h2>
+    <p class="why">目的：采集市场与客户构成、细分逻辑、客户价值偏好，直接支撑沙盘中的客户选择与报价策略。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li>你的客户由哪几类构成？你用什么标准做细分？</li>
+      <li class="key-q"><span class="key-tag">重点</span>客户选择你们而不是竞争对手，真正看重什么？请按重要性排序。</li>
+      <li>客户内部谁影响决策、谁签字、谁使用、谁付钱？</li>
+      <li>客户最不愿让步的是什么？你们曾经在哪一点上失去过订单？</li>
+    </ol>
+    <div class="follow">追问：能否把价值偏好翻译成课程语言——份额、顾问能力、客户关系、行业经验、报价？</div>
+    <div class="grid2">
+      <div><label>记录 · 客户与细分</label><textarea placeholder="客户构成、细分标准、价值偏好排序、决策链、丢单原因"></textarea></div>
+      <div><label>待验证假设</label><textarea placeholder="需要客户数据或同事补充确认的内容"></textarea></div>
+    </div>
+  </div>
+<!-- 5 竞争优势 -->
+  <div class="card section" data-course="MENTA" data-level="学员" data-section-id="M05">
+    <span class="num">5</span>
+    <h2>竞争优势</h2>
+    <p class="why">目的：对标竞争对手现状，识别本地优势与劣势，转成课程“外部认知 × 内部能力”的竞争优势语言。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li>你最直接的竞争对手是谁？客户会把你们和谁放在一起比较？</li>
+      <li class="key-q"><span class="key-tag">重点</span>你们赢在哪些具体要素上：关系、能力、行业积累、响应速度、价格，还是品牌？</li>
+      <li>这些优势是个人带来的，还是组织沉淀下来的？人一走还剩什么？</li>
+      <li>对手最近做过什么让你被动的动作？你们如何回应？</li>
+    </ol>
+    <div class="follow">追问：如果对手降价 10%，你还能赢吗？靠什么赢？说一个真实案例。</div>
+    <div class="grid2">
+      <div><label>记录 · 对手与优势</label><textarea placeholder="对手清单、赢单要素、个人/组织优势、被动案例与应对"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+<!-- 6 全局业务 -->
+  <div class="card section" data-course="MENTA" data-level="学员" data-section-id="M06">
+    <span class="num">6</span>
+    <h2>全局业务</h2>
+    <p class="why">目的：确认受访者是否看见“获取和服务一个客户全生命周期”的完整过程，以及利润、现金与协同意识。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li>从一个新客户线索到最终回款、复购，完整经过哪些环节？你参与哪几段？</li>
+      <li>你清楚一个项目的利润和现金流吗？谁告诉你，还是你自己算？</li>
+      <li>签单之后，哪些问题会反过来伤害你？你如何提前避免？</li>
+      <li class="key-q"><span class="key-tag">重点</span>你做过的决定里，哪一个“局部最优、全局吃亏”？</li>
+    </ol>
+    <div class="follow">追问：当时如果多知道一个什么信息，你就会做不同决定？</div>
+    <div class="grid2">
+      <div><label>记录 · 全生命周期</label><textarea placeholder="环节清单、参与段、利润/现金可见性、局部最优案例"></textarea></div>
+      <div><label>待验证假设</label><textarea placeholder="需要向财务或流程负责人确认的信息"></textarea></div>
+    </div>
+  </div>
+<!-- 7 人才团队 -->
+  <div class="card section" data-course="MENTA" data-level="学员" data-section-id="M07">
+    <span class="num">7</span>
+    <h2>人才团队</h2>
+    <p class="why">目的：识别人才现状、与业务增长的关系、组织脆弱性，以及高绩效人才留下来的真实原因。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li>你团队/身边的人才结构是什么样？谁能被替代，谁不能？</li>
+      <li class="key-q"><span class="key-tag">重点</span>业务增长时，最先卡住的是哪类人？为什么？</li>
+      <li>最近一次关键人员流失或调动，对业务造成了什么影响？</li>
+      <li>高绩效人才愿意留下，真正因为什么？钱、成长、关系，还是事情本身？</li>
+    </ol>
+    <div class="follow">追问：如果只能留住一个人，你留谁？他离开会带走什么？</div>
+    <div class="grid2">
+      <div><label>记录 · 人才与脆弱性</label><textarea placeholder="人才结构、关键岗位、流失影响、留才真实原因"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+<!-- 8 研讨重点：此时才简介课程 -->
+  <div class="card section" data-course="MENTA" data-level="学员" data-section-id="M08">
+    <span class="num">8</span>
+    <h2>研讨重点</h2>
+    <p class="why">目的：在学员了解课程主题后，采集其关注点、迁移场景与职业发展方向，用于确定研讨重点。</p>
+    <h3>课程简介话术（先说，再问）</h3>
+    <div class="script">
+      “MENTA 是一个 5 年期的经营沙盘。你会在小组里经营一家专业服务公司，轮流承担总经理、销售顾问和技术专家角色，
+      每年做客户选择、报价、人员配置与预算决策，最后用财务价值、成长竞争力和安全价值一起评估经营结果。”
+    </div>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>听完介绍，你最想在课程中验证或解决的一个问题是什么？</li>
+      <li>你希望带回岗位的一个具体动作是什么？在什么场景用？</li>
+      <li>这门课如果只改一件事，让它对你更有用，你改什么？</li>
+      <li>未来 1–2 年，你希望自己在职业上往哪个方向发展？</li>
+    </ol>
+    <div class="follow">追问：你刚说的这个场景，最近一次真实发生是什么时候？当时你怎么处理的？</div>
+    <div class="grid2">
+      <div><label>记录 · 期待与迁移</label><textarea placeholder="最想解决的问题、带回动作、改进建议、发展方向"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+  <!-- 9 AI 访谈总结 -->
+  <div class="card" data-course="MENTA" data-level="学员" data-section-id="M09">
+    <h2>9 · AI 访谈总结</h2>
+    <p class="why">依据上方问题与记录自动生成；人工只做校验，不改写原话。</p>
+    <div class="toolbar" style="justify-content:flex-start">
+      <button type="button" id="M_aiSummary">AI 总结</button>
+      <button type="button" class="ghost" id="M_copyPrompt">复制给 AI（降级）</button>
+      <button type="button" class="ghost" id="M_download">↓ 下载 Word</button>
+      <span class="ai-status" id="M_aiStatus">正在连接智能服务…</span>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div><label>学员画像</label><textarea id="M_sumProfile" placeholder="AI 生成"></textarea></div>
+      <div><label>关键发现</label><textarea id="M_sumFindings" placeholder="AI 生成"></textarea></div>
+      <div><label>修订启示</label><textarea id="M_sumImplications" placeholder="AI 生成"></textarea></div>
+      <div><label>直接引用原话</label><textarea id="M_sumQuotes" placeholder="AI 生成，保留原表达"></textarea></div>
+    </div>
+  </div>
+
+  </div>
+  <!-- 学员 2 / 3 由脚本克隆 -->
+  <div class="resp-pane" data-level="学员" data-resp="ALL">
+    <div class="card" data-course="MENTA" data-level="学员" data-section-id="MAG">
+      <h2>学员访谈 · 精炼总结（给甲方）</h2>
+      <div class="aggregate-intro">
+        本页汇总本课程已填写的学员 1–3 的问题、记录与个人总结，生成一份匿名、精炼、可直接给甲方看的总结。
+        空白学员自动跳过；只写记录支持的内容，证据不足写「记录不足」。
+      </div>
+      <div class="toolbar" style="justify-content:flex-start">
+        <button type="button" id="M_ALL_aiSummary">AI 汇总</button>
+        <button type="button" class="ghost" id="M_ALL_copyPrompt">复制给 AI（降级）</button>
+        <button type="button" class="ghost" id="M_ALL_download">↓ 下载 Word</button>
+        <span class="ai-status" id="M_ALL_aiStatus">正在连接智能服务…</span>
+      </div>
+      <div class="grid2" style="margin-top:12px">
+        <div><label>一、学员整体画像</label><textarea id="M_ALL_profile" placeholder="AI 生成 · 2–3 人共性，匿名"></textarea></div>
+        <div><label>二、关键发现 Top 3–5</label><textarea id="M_ALL_findings" placeholder="AI 生成 · 标注几人提及"></textarea></div>
+        <div><label>三、课程定制建议</label><textarea id="M_ALL_implications" placeholder="AI 生成 · 案例 / 角色冲突 / 研讨重点 / 参数难度"></textarea></div>
+        <div><label>四、分歧与共识</label><textarea id="M_ALL_divergence" placeholder="AI 生成 · 不同岗位的差异与共同点"></textarea></div>
+        <div><label>五、可直接引用原话</label><textarea id="M_ALL_quotes" placeholder="AI 生成 · 标注学员 A / B，保留原表达"></textarea></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+<div class="level-group hidden" data-level-group="高层">
+  <div class="resp-pane" data-level="高层" data-resp="1">
+  <!-- 0 访谈信息 -->
+  <div class="card" data-course="MENTA" data-level="高层" data-section-id="M_exec00">
+    <h2>0 · 访谈信息</h2>
+    <div class="meta">
+      <div><label>受访者</label><input placeholder="姓名 / anonymized"></div>
+      <div><label>岗位</label><input placeholder="如：业务负责人 / HR 负责人"></div>
+      <div><label>行业 / 业务</label><input placeholder="如：制造业 / 项目型业务"></div>
+      <div><label>访谈人 / 日期</label><input placeholder="访谈人 / YYYY-MM-DD"></div>
+    </div>
+    <div class="note" style="margin-top:14px">
+      <b>操作规则：</b>总时长 20–30 分钟。围绕业务需要与学员能力需求回答，不展开具体任务或模块细节；逐字记录关键原话。
+    </div>
+    <h3>开场话术</h3>
+    <div class="script">
+      “感谢你抽时间。我们在设计一门关于MENTA的课程，想先了解业务需要和你们对学员能力的期待，而不是先讲课程。按你的真实感受回答即可，内容只用于课程设计，会做匿名处理。”
+    </div>
+  </div>
+
+  <!-- 1 业务压力与动机 -->
+  <div class="card section" data-course="MENTA" data-level="高层" data-section-id="M_exec01">
+    <span class="num">1</span>
+    <h2>业务压力与动机</h2>
+    <p class="why">目的：了解这块业务当前的压力与投入动机，作为课程业务相关性的依据。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>销售 / 专业服务这块业务，当前面临什么压力或变化，为什么现在值得抓销售策略与全局经营？</li>
+    </ol>
+    <div class="follow">追问：压力主要来自客户、竞争，还是内部增长要求？</div>
+    <div class="grid2">
+      <div><label>记录 · 业务压力与动机</label><textarea placeholder="压力来源、变化、投入动机"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 2 最想解决的问题 -->
+  <div class="card section" data-course="MENTA" data-level="高层" data-section-id="M_exec02">
+    <span class="num">2</span>
+    <h2>最想解决的问题</h2>
+    <p class="why">目的：锁定高层最想解决的一个业务问题，避免泛泛而谈。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>在客户经营或销售全局上，您最想解决哪一个业务问题？</li>
+    </ol>
+    <div class="follow">追问：如果只能解决一个，您选哪个？为什么？</div>
+    <div class="grid2">
+      <div><label>记录 · 最想解决的问题</label><textarea placeholder="业务问题、优先级、原因"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 3 学员能力需求 -->
+  <div class="card section" data-course="MENTA" data-level="高层" data-section-id="M_exec03">
+    <span class="num">3</span>
+    <h2>学员能力需求</h2>
+    <p class="why">目的：明确对学员的能力期待，而非具体任务。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>为应对这些压力，您希望学员在销售策略和全局视角上补哪方面能力？</li>
+    </ol>
+    <div class="follow">追问：现在最缺的是视角、方法还是跨部门协同？</div>
+    <div class="grid2">
+      <div><label>记录 · 学员能力需求</label><textarea placeholder="能力缺口、期待层级"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 4 高绩效学员特点 -->
+  <div class="card section" data-course="MENTA" data-level="高层" data-section-id="M_exec04">
+    <span class="num">4</span>
+    <h2>高绩效学员特点</h2>
+    <p class="why">目的：采集高绩效样本特征，作为课程示范与学员推荐的依据。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>这个主题上表现优异的学员通常有什么特点，您会怎么推荐他们？</li>
+    </ol>
+    <div class="follow">追问：能举一个具体的人或例子吗？</div>
+    <div class="grid2">
+      <div><label>记录 · 高绩效学员特点</label><textarea placeholder="行为特点、推荐理由、例子"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 5 期待的改变 -->
+  <div class="card section" data-course="MENTA" data-level="高层" data-section-id="M_exec05">
+    <span class="num">5</span>
+    <h2>期待的改变</h2>
+    <p class="why">目的：确认训后期待，用于设计课程产出与后续评估。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>训后您最期待学员在客户经营或销售管理上看到什么改变？</li>
+    </ol>
+    <div class="follow">追问：这个改变怎么被看到？由谁判断？</div>
+    <div class="grid2">
+      <div><label>记录 · 期待的改变</label><textarea placeholder="改变内容、可观察证据、判断人"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 6 能力与绩效改善 -->
+  <div class="card section" data-course="MENTA" data-level="高层" data-section-id="M_exec06">
+    <span class="num">6</span>
+    <h2>能力与绩效改善</h2>
+    <p class="why">目的：建立能力行为与业务结果的因果链，支撑课程价值主张。</p>
+    <h3>课程简介话术（先说，再问）</h3>
+    <div class="script">
+      “MENTA 是销售和专业服务型组织的销售策略与全局经营沙盘，围绕客户价值、竞争优势与全局决策展开。”
+    </div>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>学员哪些能力和行为的改变，最可能带动销售业绩或客户经营质量的改善？</li>
+    </ol>
+    <div class="follow">追问：哪个改变最直接？为什么？</div>
+    <div class="grid2">
+      <div><label>记录 · 能力与绩效改善</label><textarea placeholder="能力/行为改变、绩效影响、因果关系"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 7 AI 访谈总结 -->
+  <div class="card" data-course="MENTA" data-level="高层" data-section-id="M_exec07">
+    <h2>7 · AI 访谈总结</h2>
+    <p class="why">依据上方问题与记录自动生成；人工只做校验，不改写原话。</p>
+    <div class="toolbar" style="justify-content:flex-start">
+      <button type="button" id="M_exec_aiSummary">AI 总结</button>
+      <button type="button" class="ghost" id="M_exec_copyPrompt">复制给 AI（降级）</button>
+      <button type="button" class="ghost" id="M_exec_download">↓ 下载 Word</button>
+      <span class="ai-status" id="M_exec_aiStatus">正在连接智能服务…</span>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div><label>学员画像</label><textarea id="M_exec_sumProfile" placeholder="AI 生成"></textarea></div>
+      <div><label>关键发现</label><textarea id="M_exec_sumFindings" placeholder="AI 生成"></textarea></div>
+      <div><label>修订启示</label><textarea id="M_exec_sumImplications" placeholder="AI 生成"></textarea></div>
+      <div><label>直接引用原话</label><textarea id="M_exec_sumQuotes" placeholder="AI 生成，保留原表达"></textarea></div>
+    </div>
+  </div>
+
+  </div>
+</div>
+<div class="level-group hidden" data-level-group="HR">
+  <div class="resp-pane" data-level="HR" data-resp="1">
+  <!-- 0 访谈信息 -->
+  <div class="card" data-course="MENTA" data-level="HR" data-section-id="M_hr00">
+    <h2>0 · 访谈信息</h2>
+    <div class="meta">
+      <div><label>受访者</label><input placeholder="姓名 / anonymized"></div>
+      <div><label>岗位</label><input placeholder="如：业务负责人 / HR 负责人"></div>
+      <div><label>行业 / 业务</label><input placeholder="如：制造业 / 项目型业务"></div>
+      <div><label>访谈人 / 日期</label><input placeholder="访谈人 / YYYY-MM-DD"></div>
+    </div>
+    <div class="note" style="margin-top:14px">
+      <b>操作规则：</b>总时长 20–30 分钟。围绕业务需要与学员能力需求回答，不展开具体任务或模块细节；逐字记录关键原话。
+    </div>
+    <h3>开场话术</h3>
+    <div class="script">
+      “感谢你抽时间。我们在设计一门关于MENTA的课程，想先了解业务需要和你们对学员能力的期待，而不是先讲课程。按你的真实感受回答即可，内容只用于课程设计，会做匿名处理。”
+    </div>
+  </div>
+
+  <!-- 1 三为什么 -->
+  <div class="card section" data-course="MENTA" data-level="HR" data-section-id="M_hr01">
+    <span class="num">1</span>
+    <h2>三为什么</h2>
+    <p class="why">目的：确认项目立项逻辑——主题、人群与时机的合理性。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>为什么选销售策略与全局经营这个主题，为什么是这批学员，为什么是现在？</li>
+    </ol>
+    <div class="follow">追问：三个里面，哪个理由最硬？</div>
+    <div class="grid2">
+      <div><label>记录 · 主题 / 人群 / 时机</label><textarea placeholder="主题缘起、人群依据、时间节点"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 2 共性短板 -->
+  <div class="card section" data-course="MENTA" data-level="HR" data-section-id="M_hr02">
+    <span class="num">2</span>
+    <h2>共性短板</h2>
+    <p class="why">目的：识别学员在该主题上的能力短板，确定课程重点。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>这个主题上，销售管理者能力上最共性的短板是什么？</li>
+    </ol>
+    <div class="follow">追问：这个短板在哪些场景最明显？</div>
+    <div class="grid2">
+      <div><label>记录 · 共性短板</label><textarea placeholder="短板描述、发生场景、普遍程度"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 3 高绩效学员情况 -->
+  <div class="card section" data-course="MENTA" data-level="HR" data-section-id="M_hr03">
+    <span class="num">3</span>
+    <h2>高绩效学员情况</h2>
+    <p class="why">目的：对比优秀学员与普通学员的行为差异，形成可复制样本。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>这个主题上，高绩效或表现优秀的学员通常是什么情况？</li>
+    </ol>
+    <div class="follow">追问：他们做对了什么别人没做的？</div>
+    <div class="grid2">
+      <div><label>记录 · 高绩效学员情况</label><textarea placeholder="优秀表现、关键行为、差异点"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 4 期待的改变 -->
+  <div class="card section" data-course="MENTA" data-level="HR" data-section-id="M_hr04">
+    <span class="num">4</span>
+    <h2>期待的改变</h2>
+    <p class="why">目的：明确 HR 视角的训后期待，与业务方期待对齐。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>对这批学员，您期待训后有什么改变？</li>
+    </ol>
+    <div class="follow">追问：这个改变和高层期待一致吗？</div>
+    <div class="grid2">
+      <div><label>记录 · 期待的改变</label><textarea placeholder="改变内容、与业务方对齐程度"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 5 训后迁移 -->
+  <div class="card section" data-course="MENTA" data-level="HR" data-section-id="M_hr05">
+    <span class="num">5</span>
+    <h2>训后迁移</h2>
+    <p class="why">目的：设计迁移机制，避免学完即止。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>训后打算怎么推动所学迁移回销售工作？</li>
+    </ol>
+    <div class="follow">追问：谁负责跟进？在什么节点检查？</div>
+    <div class="grid2">
+      <div><label>记录 · 训后迁移</label><textarea placeholder="迁移动作、责任人、检查节点"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 6 全周期任务与价值证明 -->
+  <div class="card section" data-course="MENTA" data-level="HR" data-section-id="M_hr06">
+    <span class="num">6</span>
+    <h2>全周期任务与价值证明</h2>
+    <p class="why">目的：厘清 HR 在训前训中训后的核心任务，并明确对内对外的话术。</p>
+    <h3>课程简介话术（先说，再问）</h3>
+    <div class="script">
+      “MENTA 是销售和专业服务型组织的销售策略与全局经营沙盘，围绕客户价值、竞争优势与全局决策展开。”
+    </div>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>训前 / 训中 / 训后的核心任务和协作是怎样的，您怎么向高层证明项目价值、向学员说明参训目的？</li>
+    </ol>
+    <div class="follow">追问：现在最难向谁说清楚？</div>
+    <div class="grid2">
+      <div><label>记录 · 全周期协作与价值沟通</label><textarea placeholder="训前/训中/训后任务、协作方、价值证明、学员沟通"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 7 AI 访谈总结 -->
+  <div class="card" data-course="MENTA" data-level="HR" data-section-id="M_hr07">
+    <h2>7 · AI 访谈总结</h2>
+    <p class="why">依据上方问题与记录自动生成；人工只做校验，不改写原话。</p>
+    <div class="toolbar" style="justify-content:flex-start">
+      <button type="button" id="M_hr_aiSummary">AI 总结</button>
+      <button type="button" class="ghost" id="M_hr_copyPrompt">复制给 AI（降级）</button>
+      <button type="button" class="ghost" id="M_hr_download">↓ 下载 Word</button>
+      <span class="ai-status" id="M_hr_aiStatus">正在连接智能服务…</span>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div><label>项目与学员画像</label><textarea id="M_hr_sumProfile" placeholder="AI 生成"></textarea></div>
+      <div><label>关键发现</label><textarea id="M_hr_sumFindings" placeholder="AI 生成"></textarea></div>
+      <div><label>修订启示</label><textarea id="M_hr_sumImplications" placeholder="AI 生成"></textarea></div>
+      <div><label>直接引用原话</label><textarea id="M_hr_sumQuotes" placeholder="AI 生成，保留原表达"></textarea></div>
+    </div>
+  </div>
+
+  </div>
+</div>
+</div>
+</div>
+
+<div class="course-pane" data-key="MY" data-course="玛雅足球">
+  <div class="course-intro"><h2>玛雅足球</h2><p>战略执行和全局经营沙盘。沿市场、接单、研发、生产、交付与回款的完整链路，用核心经营工具识别瓶颈、权衡取舍并推动跨部门协同。</p></div>
+  <div class="stage" data-stage="project">
+    <button type="button" class="stage-head" data-stage-head="project"><span class="step">1</span><span class="stage-title">客户 / 项目</span><span class="stage-meta" id="MY_projectCount"></span><span class="chev">⌄</span></button>
+    <div class="stage-body">
+      <div class="project-list" id="MY_projectList"></div>
+      <div class="new-project"><input id="MY_newProjectName" placeholder="输入客户 / 项目名称"><button type="button" id="MY_addProject">新建项目</button></div>
+    </div>
+  </div>
+  <div class="stage" data-stage="level">
+    <button type="button" class="stage-head" data-stage-head="level"><span class="step">2</span><span class="stage-title">访谈层级</span><span class="stage-meta" id="MY_levelMeta"></span><span class="chev">⌄</span></button>
+    <div class="stage-body">
+      <div class="level-list" id="MY_levelList"></div>
+      <p class="level-tip">选择层级后填写对应访谈；学员可录 2–3 人并生成汇总。</p>
+    </div>
+  </div>
+  <div class="stage collapsed" data-stage="respondent">
+    <button type="button" class="stage-head" data-stage-head="respondent"><span class="step">3</span><span class="stage-title">访谈对象</span><span class="stage-meta" id="MY_respMeta"></span><span class="chev">⌄</span></button>
+    <div class="stage-body">
+      <div class="resp-tabs" id="MY_respTabs"></div>
+    </div>
+  </div>
+  <div class="resp-library"><div class="level-group" data-level-group="学员">
+  <div class="resp-pane" data-level="学员" data-resp="1">
+  <!-- 0 访谈信息 -->
+  <div class="card" data-course="玛雅足球" data-level="学员" data-section-id="MY00">
+    <h2>0 · 访谈信息</h2>
+    <div class="meta">
+      <div><label>受访者</label><input placeholder="姓名 / anonymized"></div>
+      <div><label>岗位</label><input placeholder="如：区域销售负责人 / 生产计划负责人"></div>
+      <div><label>行业 / 业务</label><input placeholder="如：制造业 / 项目型业务"></div>
+      <div><label>访谈人 / 日期</label><input placeholder="访谈人 / YYYY-MM-DD"></div>
+    </div>
+    <div class="note" style="margin-top:14px">
+      <b>操作规则：</b>总时长 30–40 分钟。前 7 个模块只听工作事实，不介绍课程细节；第 8 个模块再简介课程并问期待。
+      追问具体事件，不评判、不说教。逐字记录关键原话，尤其记录「约束条件、取舍、代价」的表达。
+    </div>
+    <h3>开场话术</h3>
+    <div class="script">
+      “感谢你抽时间。我们在设计一门关于战略执行和全局经营的沙盘课程，想先听一线真实的工作场景，而不是先给你讲课程。
+      你只需要按日常事实回答，越具体越好。访谈内容只用于课程设计，会做匿名处理。”
+    </div>
+  </div>
+
+  <!-- 1 工作内容和范围 -->
+  <div class="card section" data-course="玛雅足球" data-level="学员" data-section-id="MY01">
+    <span class="num">1</span>
+    <h2>工作内容和范围</h2>
+    <p class="why">目的：确认受访者负责的业务、产品/区域与职责边界，建立后续回答的语境。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>请用一句话说清你负责的业务/项目是什么：你对什么结果负责、不对什么结果负责？</li>
+      <li>你负责的产品、区域或客户群包括哪些？</li>
+      <li>你的工作属于哪一类：销售、研发、生产、供应链、运营、职能，还是多类叠加？</li>
+      <li>你端到端参与哪些环节？与哪些部门有固定协作关系？</li>
+    </ol>
+    <div class="follow">追问：能举一个上周的具体例子吗？这件事最后由谁拍板？</div>
+    <div class="grid2">
+      <div><label>记录 · 职责与范围</label><textarea placeholder="职责边界、产品/区域、参与环节、固定协作对象"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 2 业务全局构成与阶段 -->
+  <div class="card section" data-course="玛雅足球" data-level="学员" data-section-id="MY02">
+    <span class="num">2</span>
+    <h2>业务全局构成与阶段</h2>
+    <p class="why">目的：了解一个业务/项目从需求到回款的完整构成与各模块阶段，为沙盘的全链路经营设定提供现实对照。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>请按「市场→接单→研发/技术→生产→交付→回款」描述你所在业务的完整链路，并标出你所在的环节。</li>
+      <li>每个阶段主要由谁负责？模块之间如何衔接？</li>
+      <li>一个典型周期从开始到结束大约多长？各阶段大致占多少时间？</li>
+      <li>哪些阶段是由你所在部门参与的？</li>
+    </ol>
+    <div class="follow">追问：请按时间顺序讲一遍，从客户需求出现到最终回款。</div>
+    <div class="grid2">
+      <div><label>记录 · 全局链路与阶段</label><textarea placeholder="完整链路、各阶段负责人、衔接方式、周期长度"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 3 客户、竞争者与利益方 -->
+  <div class="card section" data-course="玛雅足球" data-level="学员" data-section-id="MY03">
+    <span class="num">3</span>
+    <h2>客户、竞争者与利益方</h2>
+    <p class="why">目的：了解业务所在市场的客户构成、竞争格局与利益相关方，为沙盘的市场与竞争参数提供依据。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>你所在市场有哪几类客户、主要竞争对手是谁、哪些内部或外部利益方会影响业务结果？</li>
+      <li>客户群通常按什么标准划分？各类的规模与特点是什么？</li>
+      <li>主要对手有哪些？它们大致在哪些区域或产品上活跃？</li>
+      <li>除客户和对手外，还有哪些部门、机构或角色会影响这件事？</li>
+    </ol>
+    <div class="follow">追问：请各举一个最近接触过的具体对象。</div>
+    <div class="grid2">
+      <div><label>记录 · 客户 / 竞争者 / 利益方</label><textarea placeholder="客户分类、对手清单、其他利益方及影响方式"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 4 主要活动与关键场景 -->
+  <div class="card section" data-course="玛雅足球" data-level="学员" data-section-id="MY04">
+    <span class="num">4</span>
+    <h2>主要活动与关键场景</h2>
+    <p class="why">目的：识别日常关键活动与真实决策场景，为沙盘的资源配置与战略举措拆解提供对照。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>最近一次为解决经营问题做取舍的场景是什么？当时有哪些选项、你依据什么做决定？</li>
+      <li>一个典型季度里，你反复做的三件事是什么？按耗时排序。</li>
+      <li>哪些活动创造经营价值，哪些只是不得不做？</li>
+      <li>这类取舍多久发生一次？通常谁参与、谁拍板？</li>
+    </ol>
+    <div class="follow">追问：把这件事从头到尾讲一遍——谁提出、谁批准、谁执行、谁验收？</div>
+    <div class="grid2">
+      <div><label>记录 · 活动与决策场景</label><textarea placeholder="关键活动、时间占比、取舍场景、决策依据与拍板人"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 5 考核指标与高层关注 -->
+  <div class="card section" data-course="玛雅足球" data-level="学员" data-section-id="MY05">
+    <span class="num">5</span>
+    <h2>考核指标与高层关注</h2>
+    <p class="why">目的：对齐高层期待、考核指标与产出评价，映射到课程的四线指标与三年目标设定。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>高层用什么指标评价你和你的业务？哪个是硬指标、哪个是长期重要但没被算进去的账？</li>
+      <li>高层最近最关注什么变化？用他们原话怎么说？</li>
+      <li>指标冲突时，你通常怎么排优先级？举一次真实经历。</li>
+      <li>除了数字结果，你的工作还产出什么被组织长期记住的东西？</li>
+    </ol>
+    <div class="follow">追问：如果只保一个指标，你保哪个？这个选择让谁不满意？</div>
+    <div class="grid2">
+      <div><label>记录 · 指标与高层关注</label><textarea placeholder="硬指标、长期账、高层关注变化、冲突取舍"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 6 主要挑战与两难 -->
+  <div class="card section" data-course="玛雅足球" data-level="学员" data-section-id="MY06">
+    <span class="num">6</span>
+    <h2>主要挑战与两难</h2>
+    <p class="why">目的：采集真实的两难处境、约束条件与代价，作为沙盘中供需、成本、竞争冲突的设计素材。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>过去一年最纠结的一个两难是什么？当时的约束条件和最终代价分别是什么？</li>
+      <li>挑战主要集中在交付、成本、品质、信息获取还是资源？发生频率如何？</li>
+      <li>当时有哪些信息和资源是你拿不到的？</li>
+      <li>最后谁拍板？代价由谁承担？</li>
+    </ol>
+    <div class="follow">追问：如果多知道一个什么信息，你会做不同决定吗？</div>
+    <div class="grid2">
+      <div><label>记录 · 两难、约束与代价</label><textarea placeholder="两难事件、约束条件、信息缺口、决策人与代价"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 7 理想业务与例子 -->
+  <div class="card section" data-course="玛雅足球" data-level="学员" data-section-id="MY07">
+    <span class="num">7</span>
+    <h2>理想业务与例子</h2>
+    <p class="why">目的：采集理想状态与可验证的例子，支撑课程中三年 SMART 目标与战略方向选择。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>三年后这个业务做得理想，跟现在最大的不同是什么？请举一个你亲眼见过的例子。</li>
+      <li>理想状态下，大致的份额、利润或交付水平是什么样的？</li>
+      <li>达到这个状态需要哪些条件？</li>
+      <li>现在与理想之间，差距主要在哪？</li>
+    </ol>
+    <div class="follow">追问：这个例子是谁做的？他们做对了什么？</div>
+    <div class="grid2">
+      <div><label>记录 · 理想状态与例子</label><textarea placeholder="理想状态、可量化水平、必要条件、现实差距"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 8 利益方协作与需要 -->
+  <div class="card section" data-course="玛雅足球" data-level="学员" data-section-id="MY08">
+    <span class="num">8</span>
+    <h2>利益方协作与需要</h2>
+    <p class="why">目的：了解跨部门立场差异与协作需要，为沙盘中的跨部门协同与举措责任人设计提供依据。</p>
+    <h3>课程简介话术（先说，再问）</h3>
+    <div class="script">
+      “玛雅足球是一个三年期战略执行和全局经营沙盘。小组共同经营一家企业，在多个产品与市场之间做组合选择，安排产能、投资与资金，并应对竞争和成本变化，最后用财务结果、市场竞争、资金安全、成本效率四条线评估经营结果。”
+    </div>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>推进业务时哪个部门/角色最常与你立场不同？他们真正需要什么？</li>
+      <li>分歧通常怎么解决？谁拍板？</li>
+      <li>谁必须参与但经常缺席？</li>
+      <li>你最需要谁的信息却拿不到？</li>
+    </ol>
+    <div class="follow">追问：说一次最近的分歧，从开始到结束。</div>
+    <div class="grid2">
+      <div><label>记录 · 协作与需要</label><textarea placeholder="立场差异、对方需要、解决方式、信息缺口"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 9 AI 访谈总结 -->
+  <div class="card" data-course="玛雅足球" data-level="学员" data-section-id="MY09">
+    <h2>9 · AI 访谈总结</h2>
+    <p class="why">依据上方问题与记录自动生成；人工只做校验，不改写原话。</p>
+    <div class="toolbar" style="justify-content:flex-start">
+      <button type="button" id="MY_aiSummary">AI 总结</button>
+      <button type="button" class="ghost" id="MY_copyPrompt">复制给 AI（降级）</button>
+      <button type="button" class="ghost" id="MY_download">↓ 下载 Word</button>
+      <span class="ai-status" id="MY_aiStatus">正在连接智能服务…</span>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div><label>学员画像</label><textarea id="MY_sumProfile" placeholder="AI 生成"></textarea></div>
+      <div><label>关键发现</label><textarea id="MY_sumFindings" placeholder="AI 生成"></textarea></div>
+      <div><label>修订启示</label><textarea id="MY_sumImplications" placeholder="AI 生成"></textarea></div>
+      <div><label>直接引用原话</label><textarea id="MY_sumQuotes" placeholder="AI 生成，保留原表达"></textarea></div>
+    </div>
+  </div>
+
+  </div>
+  <!-- 学员 2 / 3 由脚本克隆 -->
+  <div class="resp-pane" data-level="学员" data-resp="ALL">
+    <div class="card" data-course="玛雅足球" data-level="学员" data-section-id="MYAG">
+      <h2>学员访谈 · 精炼总结（给甲方）</h2>
+      <div class="aggregate-intro">
+        本页汇总本课程已填写的学员 1–3 的问题、记录与个人总结，生成一份匿名、精炼、可直接给甲方看的总结。
+        空白学员自动跳过；只写记录支持的内容，证据不足写「记录不足」。
+      </div>
+      <div class="toolbar" style="justify-content:flex-start">
+        <button type="button" id="MY_ALL_aiSummary">AI 汇总</button>
+        <button type="button" class="ghost" id="MY_ALL_copyPrompt">复制给 AI（降级）</button>
+        <button type="button" class="ghost" id="MY_ALL_download">↓ 下载 Word</button>
+        <span class="ai-status" id="MY_ALL_aiStatus">正在连接智能服务…</span>
+      </div>
+      <div class="grid2" style="margin-top:12px">
+        <div><label>一、学员整体画像</label><textarea id="MY_ALL_profile" placeholder="AI 生成 · 2–3 人共性，匿名"></textarea></div>
+        <div><label>二、关键发现 Top 3–5</label><textarea id="MY_ALL_findings" placeholder="AI 生成 · 标注几人提及"></textarea></div>
+        <div><label>三、课程定制建议</label><textarea id="MY_ALL_implications" placeholder="AI 生成 · 案例 / 角色冲突 / 研讨重点 / 参数难度"></textarea></div>
+        <div><label>四、分歧与共识</label><textarea id="MY_ALL_divergence" placeholder="AI 生成 · 不同岗位的差异与共同点"></textarea></div>
+        <div><label>五、可直接引用原话</label><textarea id="MY_ALL_quotes" placeholder="AI 生成 · 标注学员 A / B，保留原表达"></textarea></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+<div class="level-group hidden" data-level-group="高层">
+  <div class="resp-pane" data-level="高层" data-resp="1">
+  <!-- 0 访谈信息 -->
+  <div class="card" data-course="玛雅足球" data-level="高层" data-section-id="MY_exec00">
+    <h2>0 · 访谈信息</h2>
+    <div class="meta">
+      <div><label>受访者</label><input placeholder="姓名 / anonymized"></div>
+      <div><label>岗位</label><input placeholder="如：业务负责人 / HR 负责人"></div>
+      <div><label>行业 / 业务</label><input placeholder="如：制造业 / 项目型业务"></div>
+      <div><label>访谈人 / 日期</label><input placeholder="访谈人 / YYYY-MM-DD"></div>
+    </div>
+    <div class="note" style="margin-top:14px">
+      <b>操作规则：</b>总时长 20–30 分钟。围绕业务需要与学员能力需求回答，不展开具体任务或模块细节；逐字记录关键原话。
+    </div>
+    <h3>开场话术</h3>
+    <div class="script">
+      “感谢你抽时间。我们在设计一门关于玛雅足球的课程，想先了解业务需要和你们对学员能力的期待，而不是先讲课程。按你的真实感受回答即可，内容只用于课程设计，会做匿名处理。”
+    </div>
+  </div>
+
+  <!-- 1 业务压力与动机 -->
+  <div class="card section" data-course="玛雅足球" data-level="高层" data-section-id="MY_exec01">
+    <span class="num">1</span>
+    <h2>业务压力与动机</h2>
+    <p class="why">目的：了解战略落地当前的压力与投入动机，作为课程业务相关性的依据。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>战略落地这块，当前最大的压力或断层是什么，为什么现在要强调全局经营？</li>
+    </ol>
+    <div class="follow">追问：断层主要出现在哪一层？</div>
+    <div class="grid2">
+      <div><label>记录 · 业务压力与动机</label><textarea placeholder="压力/断层、发生层级、投入动机"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 2 最想解决的问题 -->
+  <div class="card section" data-course="玛雅足球" data-level="高层" data-section-id="MY_exec02">
+    <span class="num">2</span>
+    <h2>最想解决的问题</h2>
+    <p class="why">目的：锁定高层最想解决的一个业务问题。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>在战略执行或经营全局上，您最想解决哪一个业务问题？</li>
+    </ol>
+    <div class="follow">追问：如果只能解决一个，您选哪个？为什么？</div>
+    <div class="grid2">
+      <div><label>记录 · 最想解决的问题</label><textarea placeholder="业务问题、优先级、原因"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 3 学员能力需求 -->
+  <div class="card section" data-course="玛雅足球" data-level="高层" data-section-id="MY_exec03">
+    <span class="num">3</span>
+    <h2>学员能力需求</h2>
+    <p class="why">目的：明确对学员能力而非具体任务的期待。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>您希望学员在理解战略、判断经营全局上补哪方面能力？</li>
+    </ol>
+    <div class="follow">追问：现在最缺的是理解、判断还是协同？</div>
+    <div class="grid2">
+      <div><label>记录 · 学员能力需求</label><textarea placeholder="能力缺口、期待层级"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 4 高绩效学员特点 -->
+  <div class="card section" data-course="玛雅足球" data-level="高层" data-section-id="MY_exec04">
+    <span class="num">4</span>
+    <h2>高绩效学员特点</h2>
+    <p class="why">目的：采集高绩效样本特征，作为课程示范与学员推荐依据。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>在战略执行或经营上表现突出的学员有什么特点，您会怎么推荐他们？</li>
+    </ol>
+    <div class="follow">追问：能举一个具体的人或例子吗？</div>
+    <div class="grid2">
+      <div><label>记录 · 高绩效学员特点</label><textarea placeholder="行为特点、推荐理由、例子"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 5 期待的改变 -->
+  <div class="card section" data-course="玛雅足球" data-level="高层" data-section-id="MY_exec05">
+    <span class="num">5</span>
+    <h2>期待的改变</h2>
+    <p class="why">目的：确认训后期待，用于设计课程产出与评估。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>训后您最期待学员在经营思路和执行上看到什么改变？</li>
+    </ol>
+    <div class="follow">追问：这个改变怎么被看到？由谁判断？</div>
+    <div class="grid2">
+      <div><label>记录 · 期待的改变</label><textarea placeholder="改变内容、可观察证据、判断人"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 6 能力与绩效改善 -->
+  <div class="card section" data-course="玛雅足球" data-level="高层" data-section-id="MY_exec06">
+    <span class="num">6</span>
+    <h2>能力与绩效改善</h2>
+    <p class="why">目的：建立能力行为与经营结果的因果链。</p>
+    <h3>课程简介话术（先说，再问）</h3>
+    <div class="script">
+      “玛雅足球是三年期战略执行和全局经营沙盘，小组共同经营一家企业，在多产品与市场之间做组合与取舍。”
+    </div>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>哪些能力和行为的改变，最可能带动战略执行成效和经营质量？</li>
+    </ol>
+    <div class="follow">追问：哪个改变最直接？为什么？</div>
+    <div class="grid2">
+      <div><label>记录 · 能力与绩效改善</label><textarea placeholder="能力/行为改变、绩效影响、因果关系"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 7 AI 访谈总结 -->
+  <div class="card" data-course="玛雅足球" data-level="高层" data-section-id="MY_exec07">
+    <h2>7 · AI 访谈总结</h2>
+    <p class="why">依据上方问题与记录自动生成；人工只做校验，不改写原话。</p>
+    <div class="toolbar" style="justify-content:flex-start">
+      <button type="button" id="MY_exec_aiSummary">AI 总结</button>
+      <button type="button" class="ghost" id="MY_exec_copyPrompt">复制给 AI（降级）</button>
+      <button type="button" class="ghost" id="MY_exec_download">↓ 下载 Word</button>
+      <span class="ai-status" id="MY_exec_aiStatus">正在连接智能服务…</span>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div><label>学员画像</label><textarea id="MY_exec_sumProfile" placeholder="AI 生成"></textarea></div>
+      <div><label>关键发现</label><textarea id="MY_exec_sumFindings" placeholder="AI 生成"></textarea></div>
+      <div><label>修订启示</label><textarea id="MY_exec_sumImplications" placeholder="AI 生成"></textarea></div>
+      <div><label>直接引用原话</label><textarea id="MY_exec_sumQuotes" placeholder="AI 生成，保留原表达"></textarea></div>
+    </div>
+  </div>
+
+  </div>
+</div>
+<div class="level-group hidden" data-level-group="HR">
+  <div class="resp-pane" data-level="HR" data-resp="1">
+  <!-- 0 访谈信息 -->
+  <div class="card" data-course="玛雅足球" data-level="HR" data-section-id="MY_hr00">
+    <h2>0 · 访谈信息</h2>
+    <div class="meta">
+      <div><label>受访者</label><input placeholder="姓名 / anonymized"></div>
+      <div><label>岗位</label><input placeholder="如：业务负责人 / HR 负责人"></div>
+      <div><label>行业 / 业务</label><input placeholder="如：制造业 / 项目型业务"></div>
+      <div><label>访谈人 / 日期</label><input placeholder="访谈人 / YYYY-MM-DD"></div>
+    </div>
+    <div class="note" style="margin-top:14px">
+      <b>操作规则：</b>总时长 20–30 分钟。围绕业务需要与学员能力需求回答，不展开具体任务或模块细节；逐字记录关键原话。
+    </div>
+    <h3>开场话术</h3>
+    <div class="script">
+      “感谢你抽时间。我们在设计一门关于玛雅足球的课程，想先了解业务需要和你们对学员能力的期待，而不是先讲课程。按你的真实感受回答即可，内容只用于课程设计，会做匿名处理。”
+    </div>
+  </div>
+
+  <!-- 1 三为什么 -->
+  <div class="card section" data-course="玛雅足球" data-level="HR" data-section-id="MY_hr01">
+    <span class="num">1</span>
+    <h2>三为什么</h2>
+    <p class="why">目的：确认项目立项逻辑——主题、人群与时机的合理性。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>为什么选战略执行与全局经营这个主题，为什么是这批学员，为什么是现在？</li>
+    </ol>
+    <div class="follow">追问：三个里面，哪个理由最硬？</div>
+    <div class="grid2">
+      <div><label>记录 · 主题 / 人群 / 时机</label><textarea placeholder="主题缘起、人群依据、时间节点"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 2 共性短板 -->
+  <div class="card section" data-course="玛雅足球" data-level="HR" data-section-id="MY_hr02">
+    <span class="num">2</span>
+    <h2>共性短板</h2>
+    <p class="why">目的：识别管理者在战略与经营判断上的能力短板。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>这个主题上，管理者在战略理解和经营判断上最共性的短板是什么？</li>
+    </ol>
+    <div class="follow">追问：这个短板在哪些场景最明显？</div>
+    <div class="grid2">
+      <div><label>记录 · 共性短板</label><textarea placeholder="短板描述、发生场景、普遍程度"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 3 高绩效学员情况 -->
+  <div class="card section" data-course="玛雅足球" data-level="HR" data-section-id="MY_hr03">
+    <span class="num">3</span>
+    <h2>高绩效学员情况</h2>
+    <p class="why">目的：对比优秀管理者与普通管理者的行为差异。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>这个主题上，高绩效或表现优秀的学员通常是什么情况？</li>
+    </ol>
+    <div class="follow">追问：他们做对了什么别人没做的？</div>
+    <div class="grid2">
+      <div><label>记录 · 高绩效学员情况</label><textarea placeholder="优秀表现、关键行为、差异点"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 4 期待的改变 -->
+  <div class="card section" data-course="玛雅足球" data-level="HR" data-section-id="MY_hr04">
+    <span class="num">4</span>
+    <h2>期待的改变</h2>
+    <p class="why">目的：明确 HR 视角的训后期待，与业务方对齐。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>对这批学员，您期待训后有什么改变？</li>
+    </ol>
+    <div class="follow">追问：这个改变和高层期待一致吗？</div>
+    <div class="grid2">
+      <div><label>记录 · 期待的改变</label><textarea placeholder="改变内容、与业务方对齐程度"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 5 训后迁移 -->
+  <div class="card section" data-course="玛雅足球" data-level="HR" data-section-id="MY_hr05">
+    <span class="num">5</span>
+    <h2>训后迁移</h2>
+    <p class="why">目的：设计迁移机制，让全局经营视角回到岗位。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>训后打算怎么推动所学迁移回经营工作？</li>
+    </ol>
+    <div class="follow">追问：谁负责跟进？在什么节点检查？</div>
+    <div class="grid2">
+      <div><label>记录 · 训后迁移</label><textarea placeholder="迁移动作、责任人、检查节点"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 6 全周期任务与价值证明 -->
+  <div class="card section" data-course="玛雅足球" data-level="HR" data-section-id="MY_hr06">
+    <span class="num">6</span>
+    <h2>全周期任务与价值证明</h2>
+    <p class="why">目的：厘清 HR 训前训中训后的核心任务与对内对外话术。</p>
+    <h3>课程简介话术（先说，再问）</h3>
+    <div class="script">
+      “玛雅足球是三年期战略执行和全局经营沙盘，小组共同经营一家企业，在多产品与市场之间做组合与取舍。”
+    </div>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>训前 / 训中 / 训后的核心任务和协作是怎样的，您怎么向高层证明项目价值、向学员说明参训目的？</li>
+    </ol>
+    <div class="follow">追问：现在最难向谁说清楚？</div>
+    <div class="grid2">
+      <div><label>记录 · 全周期协作与价值沟通</label><textarea placeholder="训前/训中/训后任务、协作方、价值证明、学员沟通"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 7 AI 访谈总结 -->
+  <div class="card" data-course="玛雅足球" data-level="HR" data-section-id="MY_hr07">
+    <h2>7 · AI 访谈总结</h2>
+    <p class="why">依据上方问题与记录自动生成；人工只做校验，不改写原话。</p>
+    <div class="toolbar" style="justify-content:flex-start">
+      <button type="button" id="MY_hr_aiSummary">AI 总结</button>
+      <button type="button" class="ghost" id="MY_hr_copyPrompt">复制给 AI（降级）</button>
+      <button type="button" class="ghost" id="MY_hr_download">↓ 下载 Word</button>
+      <span class="ai-status" id="MY_hr_aiStatus">正在连接智能服务…</span>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div><label>项目与学员画像</label><textarea id="MY_hr_sumProfile" placeholder="AI 生成"></textarea></div>
+      <div><label>关键发现</label><textarea id="MY_hr_sumFindings" placeholder="AI 生成"></textarea></div>
+      <div><label>修订启示</label><textarea id="MY_hr_sumImplications" placeholder="AI 生成"></textarea></div>
+      <div><label>直接引用原话</label><textarea id="MY_hr_sumQuotes" placeholder="AI 生成，保留原表达"></textarea></div>
+    </div>
+  </div>
+
+  </div>
+</div>
+</div>
+</div>
+
+<div class="course-pane" data-key="HX" data-course="希望行军">
+  <div class="course-intro"><h2>希望行军</h2><p>团队决策和跨部门协同课程。以真实跨部门案例为载体，运用团队决策流程、利益相关方地图与冲突策略，在分歧中构建可执行的共识方案。</p></div>
+  <div class="stage" data-stage="project">
+    <button type="button" class="stage-head" data-stage-head="project"><span class="step">1</span><span class="stage-title">客户 / 项目</span><span class="stage-meta" id="HX_projectCount"></span><span class="chev">⌄</span></button>
+    <div class="stage-body">
+      <div class="project-list" id="HX_projectList"></div>
+      <div class="new-project"><input id="HX_newProjectName" placeholder="输入客户 / 项目名称"><button type="button" id="HX_addProject">新建项目</button></div>
+    </div>
+  </div>
+  <div class="stage" data-stage="level">
+    <button type="button" class="stage-head" data-stage-head="level"><span class="step">2</span><span class="stage-title">访谈层级</span><span class="stage-meta" id="HX_levelMeta"></span><span class="chev">⌄</span></button>
+    <div class="stage-body">
+      <div class="level-list" id="HX_levelList"></div>
+      <p class="level-tip">选择层级后填写对应访谈；学员可录 2–3 人并生成汇总。</p>
+    </div>
+  </div>
+  <div class="stage collapsed" data-stage="respondent">
+    <button type="button" class="stage-head" data-stage-head="respondent"><span class="step">3</span><span class="stage-title">访谈对象</span><span class="stage-meta" id="HX_respMeta"></span><span class="chev">⌄</span></button>
+    <div class="stage-body">
+      <div class="resp-tabs" id="HX_respTabs"></div>
+    </div>
+  </div>
+  <div class="resp-library"><div class="level-group" data-level-group="学员">
+  <div class="resp-pane" data-level="学员" data-resp="1">
+  <!-- 0 访谈信息 -->
+  <div class="card" data-course="希望行军" data-level="学员" data-section-id="HX00">
+    <h2>0 · 访谈信息</h2>
+    <div class="meta">
+      <div><label>受访者</label><input placeholder="姓名 / anonymized"></div>
+      <div><label>岗位</label><input placeholder="如：项目负责人 / 研发工程师"></div>
+      <div><label>行业 / 业务</label><input placeholder="如：制造业 / 研发项目"></div>
+      <div><label>访谈人 / 日期</label><input placeholder="访谈人 / YYYY-MM-DD"></div>
+    </div>
+    <div class="note" style="margin-top:14px">
+      <b>操作规则：</b>总时长 30–40 分钟。请受访者锁定一个真实案例，按时间顺序讲清背景、挑战、部门立场、分歧、决策与结果。前 5 个模块不介绍课程，第 6 个模块再问期待。逐字记录关键原话。
+    </div>
+    <h3>开场话术</h3>
+    <div class="script">
+      “感谢你抽时间。我们在设计一门关于团队决策和跨部门协同的课程，想先听一个你真实经历过的案例，而不是先讲课程。你只需按事实讲，越具体越好。内容只用于课程设计，会做匿名处理。”
+    </div>
+  </div>
+
+  <!-- 1 案例背景与发生阶段 -->
+  <div class="card section" data-course="希望行军" data-level="学员" data-section-id="HX01">
+    <span class="num">1</span>
+    <h2>案例背景与发生阶段</h2>
+    <p class="why">目的：锁定一个真实案例及其业务阶段，避免泛泛而谈，为课程案例改编提供原型。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>请讲一个你最近参与的、跨部门共同解决问题却难以达成共识的真实案例：它发生在业务的什么阶段？</li>
+      <li>当时要解决的具体问题是什么？涉及哪个项目或客户场景？</li>
+      <li>这个问题从什么时候开始，持续了多久？</li>
+    </ol>
+    <div class="follow">追问：请用你自己的话，把当时的情况讲一遍。</div>
+    <div class="grid2">
+      <div><label>记录 · 案例背景与阶段</label><textarea placeholder="业务阶段、问题原貌、时间线"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 2 具体挑战与约束 -->
+  <div class="card section" data-course="希望行军" data-level="学员" data-section-id="HX02">
+    <span class="num">2</span>
+    <h2>具体挑战与约束</h2>
+    <p class="why">目的：采集案例中的真实难点与约束，映射课程「关键问题 / 资源 / 限制」环节。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>这个案例中，最具体的挑战是什么？</li>
+      <li>市场或客户发生了什么变化，让原有流程不够用了？</li>
+      <li>时间、信息、资源上有哪些约束？</li>
+    </ol>
+    <div class="follow">追问：哪个约束最难突破？当时你怎么描述它？</div>
+    <div class="grid2">
+      <div><label>记录 · 挑战与约束</label><textarea placeholder="具体挑战、外部变化、时间/信息/资源约束"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 3 涉及部门与各自需要 -->
+  <div class="card section" data-course="希望行军" data-level="学员" data-section-id="HX03">
+    <span class="num">3</span>
+    <h2>涉及部门与各自需要</h2>
+    <p class="why">目的：识别利益相关方及其立场，直接支撑课程中的利益相关方地图与角色设定。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>这个问题涉及哪些部门或角色？</li>
+      <li>这些部门各自的需求是什么？有哪些建议和观点？</li>
+      <li>谁的意见对结果影响最大？</li>
+    </ol>
+    <div class="follow">追问：请举一个部门，说说他们当时最想要什么。</div>
+    <div class="grid2">
+      <div><label>记录 · 部门与需要</label><textarea placeholder="部门清单、各自需求、建议与观点、影响力"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 4 分歧与应对 -->
+  <div class="card section" data-course="希望行军" data-level="学员" data-section-id="HX04">
+    <span class="num">4</span>
+    <h2>分歧与应对</h2>
+    <p class="why">目的：采集真实分歧与应对方式，为 TKI 冲突策略与共识构建提供素材。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>你和其中一些人的分歧和差异是什么？你打算如何应对？</li>
+      <li>分歧最激烈的一次发生在什么场合？</li>
+      <li>当时有没有人试图调和？怎么做的？</li>
+    </ol>
+    <div class="follow">追问：你当时最担心的是什么？</div>
+    <div class="grid2">
+      <div><label>记录 · 分歧与应对</label><textarea placeholder="分歧点、发生场合、应对方式、调和尝试"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 5 决策如何达成 -->
+  <div class="card section" data-course="希望行军" data-level="学员" data-section-id="HX05">
+    <span class="num">5</span>
+    <h2>决策如何达成</h2>
+    <p class="why">目的：还原决策路径，映射课程的结构化决策流程与共识构建环节。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>最终的决策和方案是什么？决策是怎么达成的？</li>
+      <li>是共识形成，还是由高层拍板？</li>
+      <li>决策前有哪些备选方案被排除？为什么？</li>
+    </ol>
+    <div class="follow">追问：如果当时多一个信息或多一方参与，结果会不同吗？</div>
+    <div class="grid2">
+      <div><label>记录 · 决策路径</label><textarea placeholder="最终方案、决策方式、被排除方案及原因"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 6 结果、影响与课程期待 -->
+  <div class="card section" data-course="希望行军" data-level="学员" data-section-id="HX06">
+    <span class="num">6</span>
+    <h2>结果、影响与课程期待</h2>
+    <p class="why">目的：确认结果影响与学习期待，用于确定研讨重点与案例改编方向。</p>
+    <h3>课程简介话术（先说，再问）</h3>
+    <div class="script">
+      “希望行军是一门团队决策和跨部门协同的课程。你会和小组一起处理一个多方立场冲突的业务案例，用结构化的决策流程——从目的、目标、关键问题、信息收集、核心需求、备选方案、评估选择到共识构建——形成一个能被各方接受的方案。”
+    </div>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>结果和影响是什么？对客户、业务、团队分别有什么影响？</li>
+      <li>如果重来一次，你会改变哪一步？</li>
+      <li>听完介绍，你最想在课程中解决的一个问题是什么？</li>
+    </ol>
+    <div class="follow">追问：这个影响后来有没有延续？</div>
+    <div class="grid2">
+      <div><label>记录 · 结果与期待</label><textarea placeholder="结果、对客户/业务/团队的影响、改进一步、课程期待"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 7 AI 访谈总结 -->
+  <div class="card" data-course="希望行军" data-level="学员" data-section-id="HX07">
+    <h2>7 · AI 访谈总结</h2>
+    <p class="why">依据上方问题与记录自动生成；人工只做校验，不改写原话。</p>
+    <div class="toolbar" style="justify-content:flex-start">
+      <button type="button" id="HX_aiSummary">AI 总结</button>
+      <button type="button" class="ghost" id="HX_copyPrompt">复制给 AI（降级）</button>
+      <button type="button" class="ghost" id="HX_download">↓ 下载 Word</button>
+      <span class="ai-status" id="HX_aiStatus">正在连接智能服务…</span>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div><label>学员画像</label><textarea id="HX_sumProfile" placeholder="AI 生成"></textarea></div>
+      <div><label>关键发现</label><textarea id="HX_sumFindings" placeholder="AI 生成"></textarea></div>
+      <div><label>修订启示</label><textarea id="HX_sumImplications" placeholder="AI 生成"></textarea></div>
+      <div><label>直接引用原话</label><textarea id="HX_sumQuotes" placeholder="AI 生成，保留原表达"></textarea></div>
+    </div>
+  </div>
+
+  </div>
+  <!-- 学员 2 / 3 由脚本克隆 -->
+  <div class="resp-pane" data-level="学员" data-resp="ALL">
+    <div class="card" data-course="希望行军" data-level="学员" data-section-id="HXAG">
+      <h2>学员访谈 · 精炼总结（给甲方）</h2>
+      <div class="aggregate-intro">
+        本页汇总本课程已填写的学员 1–3 的问题、记录与个人总结，生成一份匿名、精炼、可直接给甲方看的总结。
+        空白学员自动跳过；只写记录支持的内容，证据不足写「记录不足」。
+      </div>
+      <div class="toolbar" style="justify-content:flex-start">
+        <button type="button" id="HX_ALL_aiSummary">AI 汇总</button>
+        <button type="button" class="ghost" id="HX_ALL_copyPrompt">复制给 AI（降级）</button>
+        <button type="button" class="ghost" id="HX_ALL_download">↓ 下载 Word</button>
+        <span class="ai-status" id="HX_ALL_aiStatus">正在连接智能服务…</span>
+      </div>
+      <div class="grid2" style="margin-top:12px">
+        <div><label>一、学员整体画像</label><textarea id="HX_ALL_profile" placeholder="AI 生成 · 2–3 人共性，匿名"></textarea></div>
+        <div><label>二、关键发现 Top 3–5</label><textarea id="HX_ALL_findings" placeholder="AI 生成 · 标注几人提及"></textarea></div>
+        <div><label>三、课程定制建议</label><textarea id="HX_ALL_implications" placeholder="AI 生成 · 案例 / 角色冲突 / 研讨重点 / 参数难度"></textarea></div>
+        <div><label>四、分歧与共识</label><textarea id="HX_ALL_divergence" placeholder="AI 生成 · 不同岗位的差异与共同点"></textarea></div>
+        <div><label>五、可直接引用原话</label><textarea id="HX_ALL_quotes" placeholder="AI 生成 · 标注学员 A / B，保留原表达"></textarea></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+<div class="level-group hidden" data-level-group="高层">
+  <div class="resp-pane" data-level="高层" data-resp="1">
+  <!-- 0 访谈信息 -->
+  <div class="card" data-course="希望行军" data-level="高层" data-section-id="HX_exec00">
+    <h2>0 · 访谈信息</h2>
+    <div class="meta">
+      <div><label>受访者</label><input placeholder="姓名 / anonymized"></div>
+      <div><label>岗位</label><input placeholder="如：业务负责人 / HR 负责人"></div>
+      <div><label>行业 / 业务</label><input placeholder="如：制造业 / 项目型业务"></div>
+      <div><label>访谈人 / 日期</label><input placeholder="访谈人 / YYYY-MM-DD"></div>
+    </div>
+    <div class="note" style="margin-top:14px">
+      <b>操作规则：</b>总时长 20–30 分钟。围绕业务需要与学员能力需求回答，不展开具体任务或模块细节；逐字记录关键原话。
+    </div>
+    <h3>开场话术</h3>
+    <div class="script">
+      “感谢你抽时间。我们在设计一门关于希望行军的课程，想先了解业务需要和你们对学员能力的期待，而不是先讲课程。按你的真实感受回答即可，内容只用于课程设计，会做匿名处理。”
+    </div>
+  </div>
+
+  <!-- 1 业务压力与动机 -->
+  <div class="card section" data-course="希望行军" data-level="高层" data-section-id="HX_exec01">
+    <span class="num">1</span>
+    <h2>业务压力与动机</h2>
+    <p class="why">目的：了解跨部门协同当前的痛点与投入动机，作为课程业务相关性的依据。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>跨部门协同或团队决策上，当前最痛的点是什么，为什么现在要抓这个主题？</li>
+    </ol>
+    <div class="follow">追问：最痛的点通常发生在哪个环节？</div>
+    <div class="grid2">
+      <div><label>记录 · 业务压力与动机</label><textarea placeholder="痛点、发生环节、投入动机"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 2 最想解决的问题 -->
+  <div class="card section" data-course="希望行军" data-level="高层" data-section-id="HX_exec02">
+    <span class="num">2</span>
+    <h2>最想解决的问题</h2>
+    <p class="why">目的：锁定高层最想解决的一个业务问题。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>在协同或决策上，您最想解决哪一个业务问题？</li>
+    </ol>
+    <div class="follow">追问：如果只能解决一个，您选哪个？为什么？</div>
+    <div class="grid2">
+      <div><label>记录 · 最想解决的问题</label><textarea placeholder="业务问题、优先级、原因"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 3 学员能力需求 -->
+  <div class="card section" data-course="希望行军" data-level="高层" data-section-id="HX_exec03">
+    <span class="num">3</span>
+    <h2>学员能力需求</h2>
+    <p class="why">目的：明确对学员决策与协同能力的期待。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>您希望学员在团队决策和横向协同上补哪方面能力？</li>
+    </ol>
+    <div class="follow">追问：现在最缺的是流程、立场理解还是共识能力？</div>
+    <div class="grid2">
+      <div><label>记录 · 学员能力需求</label><textarea placeholder="能力缺口、期待层级"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 4 高绩效学员特点 -->
+  <div class="card section" data-course="希望行军" data-level="高层" data-section-id="HX_exec04">
+    <span class="num">4</span>
+    <h2>高绩效学员特点</h2>
+    <p class="why">目的：采集跨部门协同中高绩效样本特征。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>跨部门协同中表现突出的学员有什么特点，您会怎么推荐他们？</li>
+    </ol>
+    <div class="follow">追问：能举一个具体的人或例子吗？</div>
+    <div class="grid2">
+      <div><label>记录 · 高绩效学员特点</label><textarea placeholder="行为特点、推荐理由、例子"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 5 期待的改变 -->
+  <div class="card section" data-course="希望行军" data-level="高层" data-section-id="HX_exec05">
+    <span class="num">5</span>
+    <h2>期待的改变</h2>
+    <p class="why">目的：确认训后期待，用于设计课程产出与评估。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>训后您最期待学员在协作行为上看到什么改变？</li>
+    </ol>
+    <div class="follow">追问：这个改变怎么被看到？由谁判断？</div>
+    <div class="grid2">
+      <div><label>记录 · 期待的改变</label><textarea placeholder="改变内容、可观察证据、判断人"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 6 能力与绩效改善 -->
+  <div class="card section" data-course="希望行军" data-level="高层" data-section-id="HX_exec06">
+    <span class="num">6</span>
+    <h2>能力与绩效改善</h2>
+    <p class="why">目的：建立协同行为与业务结果的因果链。</p>
+    <h3>课程简介话术（先说，再问）</h3>
+    <div class="script">
+      “希望行军是团队决策和跨部门协同课程，用结构化决策流程在多方立场中构建可执行方案。”
+    </div>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>哪些能力和行为的改变，最可能带动协作效率和决策质量的改善？</li>
+    </ol>
+    <div class="follow">追问：哪个改变最直接？为什么？</div>
+    <div class="grid2">
+      <div><label>记录 · 能力与绩效改善</label><textarea placeholder="能力/行为改变、绩效影响、因果关系"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 7 AI 访谈总结 -->
+  <div class="card" data-course="希望行军" data-level="高层" data-section-id="HX_exec07">
+    <h2>7 · AI 访谈总结</h2>
+    <p class="why">依据上方问题与记录自动生成；人工只做校验，不改写原话。</p>
+    <div class="toolbar" style="justify-content:flex-start">
+      <button type="button" id="HX_exec_aiSummary">AI 总结</button>
+      <button type="button" class="ghost" id="HX_exec_copyPrompt">复制给 AI（降级）</button>
+      <button type="button" class="ghost" id="HX_exec_download">↓ 下载 Word</button>
+      <span class="ai-status" id="HX_exec_aiStatus">正在连接智能服务…</span>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div><label>学员画像</label><textarea id="HX_exec_sumProfile" placeholder="AI 生成"></textarea></div>
+      <div><label>关键发现</label><textarea id="HX_exec_sumFindings" placeholder="AI 生成"></textarea></div>
+      <div><label>修订启示</label><textarea id="HX_exec_sumImplications" placeholder="AI 生成"></textarea></div>
+      <div><label>直接引用原话</label><textarea id="HX_exec_sumQuotes" placeholder="AI 生成，保留原表达"></textarea></div>
+    </div>
+  </div>
+
+  </div>
+</div>
+<div class="level-group hidden" data-level-group="HR">
+  <div class="resp-pane" data-level="HR" data-resp="1">
+  <!-- 0 访谈信息 -->
+  <div class="card" data-course="希望行军" data-level="HR" data-section-id="HX_hr00">
+    <h2>0 · 访谈信息</h2>
+    <div class="meta">
+      <div><label>受访者</label><input placeholder="姓名 / anonymized"></div>
+      <div><label>岗位</label><input placeholder="如：业务负责人 / HR 负责人"></div>
+      <div><label>行业 / 业务</label><input placeholder="如：制造业 / 项目型业务"></div>
+      <div><label>访谈人 / 日期</label><input placeholder="访谈人 / YYYY-MM-DD"></div>
+    </div>
+    <div class="note" style="margin-top:14px">
+      <b>操作规则：</b>总时长 20–30 分钟。围绕业务需要与学员能力需求回答，不展开具体任务或模块细节；逐字记录关键原话。
+    </div>
+    <h3>开场话术</h3>
+    <div class="script">
+      “感谢你抽时间。我们在设计一门关于希望行军的课程，想先了解业务需要和你们对学员能力的期待，而不是先讲课程。按你的真实感受回答即可，内容只用于课程设计，会做匿名处理。”
+    </div>
+  </div>
+
+  <!-- 1 三为什么 -->
+  <div class="card section" data-course="希望行军" data-level="HR" data-section-id="HX_hr01">
+    <span class="num">1</span>
+    <h2>三为什么</h2>
+    <p class="why">目的：确认项目立项逻辑——主题、人群与时机的合理性。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>为什么选团队决策与跨部门协同这个主题，为什么是这批学员，为什么是现在？</li>
+    </ol>
+    <div class="follow">追问：三个里面，哪个理由最硬？</div>
+    <div class="grid2">
+      <div><label>记录 · 主题 / 人群 / 时机</label><textarea placeholder="主题缘起、人群依据、时间节点"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 2 共性短板 -->
+  <div class="card section" data-course="希望行军" data-level="HR" data-section-id="HX_hr02">
+    <span class="num">2</span>
+    <h2>共性短板</h2>
+    <p class="why">目的：识别学员在决策流程与横向协同上的能力短板。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>这个主题上，学员在决策和横向协同上最共性的短板是什么？</li>
+    </ol>
+    <div class="follow">追问：这个短板在哪些场景最明显？</div>
+    <div class="grid2">
+      <div><label>记录 · 共性短板</label><textarea placeholder="短板描述、发生场景、普遍程度"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 3 高绩效学员情况 -->
+  <div class="card section" data-course="希望行军" data-level="HR" data-section-id="HX_hr03">
+    <span class="num">3</span>
+    <h2>高绩效学员情况</h2>
+    <p class="why">目的：对比优秀学员与其他学员在协同中的行为差异。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>这个主题上，高绩效或表现优秀的学员通常是什么情况？</li>
+    </ol>
+    <div class="follow">追问：他们做对了什么别人没做的？</div>
+    <div class="grid2">
+      <div><label>记录 · 高绩效学员情况</label><textarea placeholder="优秀表现、关键行为、差异点"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 4 期待的改变 -->
+  <div class="card section" data-course="希望行军" data-level="HR" data-section-id="HX_hr04">
+    <span class="num">4</span>
+    <h2>期待的改变</h2>
+    <p class="why">目的：明确 HR 视角的训后期待，与业务方对齐。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>对这批学员，您期待训后有什么改变？</li>
+    </ol>
+    <div class="follow">追问：这个改变和高层期待一致吗？</div>
+    <div class="grid2">
+      <div><label>记录 · 期待的改变</label><textarea placeholder="改变内容、与业务方对齐程度"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 5 训后迁移 -->
+  <div class="card section" data-course="希望行军" data-level="HR" data-section-id="HX_hr05">
+    <span class="num">5</span>
+    <h2>训后迁移</h2>
+    <p class="why">目的：设计迁移机制，让协同方法回到跨部门工作。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>训后打算怎么推动所学迁移回跨部门工作？</li>
+    </ol>
+    <div class="follow">追问：谁负责跟进？在什么节点检查？</div>
+    <div class="grid2">
+      <div><label>记录 · 训后迁移</label><textarea placeholder="迁移动作、责任人、检查节点"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 6 全周期任务与价值证明 -->
+  <div class="card section" data-course="希望行军" data-level="HR" data-section-id="HX_hr06">
+    <span class="num">6</span>
+    <h2>全周期任务与价值证明</h2>
+    <p class="why">目的：厘清 HR 训前训中训后的核心任务与对内对外话术。</p>
+    <h3>课程简介话术（先说，再问）</h3>
+    <div class="script">
+      “希望行军是团队决策和跨部门协同课程，用结构化决策流程在多方立场中构建可执行方案。”
+    </div>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>训前 / 训中 / 训后的核心任务和协作是怎样的，您怎么向高层证明项目价值、向学员说明参训目的？</li>
+    </ol>
+    <div class="follow">追问：现在最难向谁说清楚？</div>
+    <div class="grid2">
+      <div><label>记录 · 全周期协作与价值沟通</label><textarea placeholder="训前/训中/训后任务、协作方、价值证明、学员沟通"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 7 AI 访谈总结 -->
+  <div class="card" data-course="希望行军" data-level="HR" data-section-id="HX_hr07">
+    <h2>7 · AI 访谈总结</h2>
+    <p class="why">依据上方问题与记录自动生成；人工只做校验，不改写原话。</p>
+    <div class="toolbar" style="justify-content:flex-start">
+      <button type="button" id="HX_hr_aiSummary">AI 总结</button>
+      <button type="button" class="ghost" id="HX_hr_copyPrompt">复制给 AI（降级）</button>
+      <button type="button" class="ghost" id="HX_hr_download">↓ 下载 Word</button>
+      <span class="ai-status" id="HX_hr_aiStatus">正在连接智能服务…</span>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div><label>项目与学员画像</label><textarea id="HX_hr_sumProfile" placeholder="AI 生成"></textarea></div>
+      <div><label>关键发现</label><textarea id="HX_hr_sumFindings" placeholder="AI 生成"></textarea></div>
+      <div><label>修订启示</label><textarea id="HX_hr_sumImplications" placeholder="AI 生成"></textarea></div>
+      <div><label>直接引用原话</label><textarea id="HX_hr_sumQuotes" placeholder="AI 生成，保留原表达"></textarea></div>
+    </div>
+  </div>
+
+  </div>
+</div>
+</div>
+</div>
+
+<div class="course-pane" data-key="QJ" data-course="七创奇迹">
+  <div class="course-intro"><h2>七创奇迹</h2><p>以用户为中心的价值创新与设计思维实践。沿共情—创造—构建三阶段，从真实用户需要出发生成创意、筛选机会并把概念方案推向验证。</p></div>
+  <div class="stage" data-stage="project">
+    <button type="button" class="stage-head" data-stage-head="project"><span class="step">1</span><span class="stage-title">客户 / 项目</span><span class="stage-meta" id="QJ_projectCount"></span><span class="chev">⌄</span></button>
+    <div class="stage-body">
+      <div class="project-list" id="QJ_projectList"></div>
+      <div class="new-project"><input id="QJ_newProjectName" placeholder="输入客户 / 项目名称"><button type="button" id="QJ_addProject">新建项目</button></div>
+    </div>
+  </div>
+  <div class="stage" data-stage="level">
+    <button type="button" class="stage-head" data-stage-head="level"><span class="step">2</span><span class="stage-title">访谈层级</span><span class="stage-meta" id="QJ_levelMeta"></span><span class="chev">⌄</span></button>
+    <div class="stage-body">
+      <div class="level-list" id="QJ_levelList"></div>
+      <p class="level-tip">选择层级后填写对应访谈；学员可录 2–3 人并生成汇总。</p>
+    </div>
+  </div>
+  <div class="stage collapsed" data-stage="respondent">
+    <button type="button" class="stage-head" data-stage-head="respondent"><span class="step">3</span><span class="stage-title">访谈对象</span><span class="stage-meta" id="QJ_respMeta"></span><span class="chev">⌄</span></button>
+    <div class="stage-body">
+      <div class="resp-tabs" id="QJ_respTabs"></div>
+    </div>
+  </div>
+  <div class="resp-library"><div class="level-group" data-level-group="学员">
+  <div class="resp-pane" data-level="学员" data-resp="1">
+  <!-- 0 访谈信息 -->
+  <div class="card" data-course="七创奇迹" data-level="学员" data-section-id="QJ00">
+    <h2>0 · 访谈信息</h2>
+    <div class="meta">
+      <div><label>受访者</label><input placeholder="姓名 / anonymized"></div>
+      <div><label>岗位</label><input placeholder="如：项目负责人 / 研发工程师"></div>
+      <div><label>行业 / 业务</label><input placeholder="如：制造业 / 研发项目"></div>
+      <div><label>访谈人 / 日期</label><input placeholder="访谈人 / YYYY-MM-DD"></div>
+    </div>
+    <div class="note" style="margin-top:14px">
+      <b>操作规则：</b>总时长 30–40 分钟。请受访者围绕一个真实的创新项目，讲清业务全局、核心挑战、完整过程、评价指标与利益方需要。前 5 个模块不介绍课程，第 6 个模块再问期待。逐字记录关键原话。
+    </div>
+    <h3>开场话术</h3>
+    <div class="script">
+      “感谢你抽时间。我们在设计一门以用户为中心的价值创新课程，想先听你真实做过的项目，而不是先讲课程。你只需按事实讲，越具体越好。内容只用于课程设计，会做匿名处理。”
+    </div>
+  </div>
+
+  <!-- 1 业务全局与我的角色 -->
+  <div class="card section" data-course="七创奇迹" data-level="学员" data-section-id="QJ01">
+    <span class="num">1</span>
+    <h2>业务全局与我的角色</h2>
+    <p class="why">目的：了解业务/项目的构成，以及受访者的角色、主要活动与上下游衔接，建立后续回答的语境。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>请用几句话说明你所在业务/项目的全局构成：它由哪几块组成，彼此如何衔接？</li>
+      <li>你在这个业务中扮演什么角色？主要活动和场景是什么？</li>
+      <li>你的工作向上承接谁、向下衔接谁？</li>
+    </ol>
+    <div class="follow">追问：能举一个上周的具体例子吗？</div>
+    <div class="grid2">
+      <div><label>记录 · 全局构成与角色</label><textarea placeholder="业务模块、我的角色与活动、上下游衔接"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 2 增长与改善的核心挑战 -->
+  <div class="card section" data-course="七创奇迹" data-level="学员" data-section-id="QJ02">
+    <span class="num">2</span>
+    <h2>增长与改善的核心挑战</h2>
+    <p class="why">目的：采集一个具体挑战及其场景、角色和目标，支撑课程的问题定义与机会识别环节。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>业务增长和改善中，你最核心的一个挑战是什么？</li>
+      <li>它发生在什么场景？涉及哪些角色？目标是什么？</li>
+      <li>这个挑战多久出现一次？目前怎么应对？</li>
+    </ol>
+    <div class="follow">追问：你说的目标，怎么算达成？</div>
+    <div class="grid2">
+      <div><label>记录 · 核心挑战</label><textarea placeholder="场景、涉及角色、目标、当前应对"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 3 一个创新项目的完整过程 -->
+  <div class="card section" data-course="七创奇迹" data-level="学员" data-section-id="QJ03">
+    <span class="num">3</span>
+    <h2>一个创新项目的完整过程</h2>
+    <p class="why">目的：还原从想法到落地的真实过程，为课程共情—创造—构建三阶段提供对照。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>请讲一个你经历过的业务创新项目：从想法产生到落地，完整经过哪些阶段？</li>
+      <li>你是怎么理解用户或客户需要的？做过哪些调研或验证？</li>
+      <li>有哪些想法被筛掉？为什么留下最后这个？</li>
+    </ol>
+    <div class="follow">追问：哪一步最不确定？当时怎么决定往下走？</div>
+    <div class="grid2">
+      <div><label>记录 · 创新项目过程</label><textarea placeholder="阶段划分、用户理解、创意筛选、关键决策"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 4 指标与产出评价 -->
+  <div class="card section" data-course="七创奇迹" data-level="学员" data-section-id="QJ04">
+    <span class="num">4</span>
+    <h2>指标与产出评价</h2>
+    <p class="why">目的：确认项目如何被评价和验收，映射到课程的概念方案、原型与落地计划产出。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>这个项目用什么指标和产出物评价成功？</li>
+      <li>谁来做评价？评价发生在什么节点？</li>
+      <li>有没有一个产出是"做出来了但没被认可"的？为什么？</li>
+    </ol>
+    <div class="follow">追问：如果没有指标，你们最后靠什么判断成败？</div>
+    <div class="grid2">
+      <div><label>记录 · 指标与评价</label><textarea placeholder="评价指标、产出物、评价人与节点、未被认可的产出"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 5 创新挑战与利益方需要 -->
+  <div class="card section" data-course="七创奇迹" data-level="学员" data-section-id="QJ05">
+    <span class="num">5</span>
+    <h2>创新挑战与利益方需要</h2>
+    <p class="why">目的：识别创新过程中的阻力与利益方，为课程原型验证和方案拷问提供素材。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>这个创新过程中最大的挑战是什么？卡在哪里？</li>
+      <li>过程中哪些利益方影响项目？他们真正需要什么？</li>
+      <li>有没有人明确反对？理由是什么？</li>
+    </ol>
+    <div class="follow">追问：谁的支持是你最需要却没拿到的？</div>
+    <div class="grid2">
+      <div><label>记录 · 挑战与利益方</label><textarea placeholder="主要挑战、卡点、利益方及需要、反对意见"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 6 优秀行为与课程期待 -->
+  <div class="card section" data-course="七创奇迹" data-level="学员" data-section-id="QJ06">
+    <span class="num">6</span>
+    <h2>优秀行为与课程期待</h2>
+    <p class="why">目的：采集创新上表现突出的具体行为，并确认学习期待，用于课程示范与研讨重点。</p>
+    <h3>课程简介话术（先说，再问）</h3>
+    <div class="script">
+      “七创奇迹是一门以用户为中心的价值创新课程。它会带你走共情—创造—构建三个阶段：先看清用户与利益方，再生成和筛选创意，最后把概念方案做成原型并验证。”
+    </div>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>你身边在创新上做得好的人，有哪些具体行为和特点？</li>
+      <li>他们和别人最大的不同是什么？</li>
+      <li>听完介绍，你最想在课程中解决的一个问题是什么？</li>
+    </ol>
+    <div class="follow">追问：能举一个你亲眼见过的例子吗？</div>
+    <div class="grid2">
+      <div><label>记录 · 优秀行为与期待</label><textarea placeholder="具体行为、与他人的差异、课程期待"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 7 AI 访谈总结 -->
+  <div class="card" data-course="七创奇迹" data-level="学员" data-section-id="QJ07">
+    <h2>7 · AI 访谈总结</h2>
+    <p class="why">依据上方问题与记录自动生成；人工只做校验，不改写原话。</p>
+    <div class="toolbar" style="justify-content:flex-start">
+      <button type="button" id="QJ_aiSummary">AI 总结</button>
+      <button type="button" class="ghost" id="QJ_copyPrompt">复制给 AI（降级）</button>
+      <button type="button" class="ghost" id="QJ_download">↓ 下载 Word</button>
+      <span class="ai-status" id="QJ_aiStatus">正在连接智能服务…</span>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div><label>学员画像</label><textarea id="QJ_sumProfile" placeholder="AI 生成"></textarea></div>
+      <div><label>关键发现</label><textarea id="QJ_sumFindings" placeholder="AI 生成"></textarea></div>
+      <div><label>修订启示</label><textarea id="QJ_sumImplications" placeholder="AI 生成"></textarea></div>
+      <div><label>直接引用原话</label><textarea id="QJ_sumQuotes" placeholder="AI 生成，保留原表达"></textarea></div>
+    </div>
+  </div>
+
+  </div>
+  <!-- 学员 2 / 3 由脚本克隆 -->
+  <div class="resp-pane" data-level="学员" data-resp="ALL">
+    <div class="card" data-course="七创奇迹" data-level="学员" data-section-id="QJAG">
+      <h2>学员访谈 · 精炼总结（给甲方）</h2>
+      <div class="aggregate-intro">
+        本页汇总本课程已填写的学员 1–3 的问题、记录与个人总结，生成一份匿名、精炼、可直接给甲方看的总结。
+        空白学员自动跳过；只写记录支持的内容，证据不足写「记录不足」。
+      </div>
+      <div class="toolbar" style="justify-content:flex-start">
+        <button type="button" id="QJ_ALL_aiSummary">AI 汇总</button>
+        <button type="button" class="ghost" id="QJ_ALL_copyPrompt">复制给 AI（降级）</button>
+        <button type="button" class="ghost" id="QJ_ALL_download">↓ 下载 Word</button>
+        <span class="ai-status" id="QJ_ALL_aiStatus">正在连接智能服务…</span>
+      </div>
+      <div class="grid2" style="margin-top:12px">
+        <div><label>一、学员整体画像</label><textarea id="QJ_ALL_profile" placeholder="AI 生成 · 2–3 人共性，匿名"></textarea></div>
+        <div><label>二、关键发现 Top 3–5</label><textarea id="QJ_ALL_findings" placeholder="AI 生成 · 标注几人提及"></textarea></div>
+        <div><label>三、课程定制建议</label><textarea id="QJ_ALL_implications" placeholder="AI 生成 · 案例 / 角色冲突 / 研讨重点 / 参数难度"></textarea></div>
+        <div><label>四、分歧与共识</label><textarea id="QJ_ALL_divergence" placeholder="AI 生成 · 不同岗位的差异与共同点"></textarea></div>
+        <div><label>五、可直接引用原话</label><textarea id="QJ_ALL_quotes" placeholder="AI 生成 · 标注学员 A / B，保留原表达"></textarea></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+<div class="level-group hidden" data-level-group="高层">
+  <div class="resp-pane" data-level="高层" data-resp="1">
+  <!-- 0 访谈信息 -->
+  <div class="card" data-course="七创奇迹" data-level="高层" data-section-id="QJ_exec00">
+    <h2>0 · 访谈信息</h2>
+    <div class="meta">
+      <div><label>受访者</label><input placeholder="姓名 / anonymized"></div>
+      <div><label>岗位</label><input placeholder="如：业务负责人 / HR 负责人"></div>
+      <div><label>行业 / 业务</label><input placeholder="如：制造业 / 项目型业务"></div>
+      <div><label>访谈人 / 日期</label><input placeholder="访谈人 / YYYY-MM-DD"></div>
+    </div>
+    <div class="note" style="margin-top:14px">
+      <b>操作规则：</b>总时长 20–30 分钟。围绕业务需要与学员能力需求回答，不展开具体任务或模块细节；逐字记录关键原话。
+    </div>
+    <h3>开场话术</h3>
+    <div class="script">
+      “感谢你抽时间。我们在设计一门关于七创奇迹的课程，想先了解业务需要和你们对学员能力的期待，而不是先讲课程。按你的真实感受回答即可，内容只用于课程设计，会做匿名处理。”
+    </div>
+  </div>
+
+  <!-- 1 业务压力与动机 -->
+  <div class="card section" data-course="七创奇迹" data-level="高层" data-section-id="QJ_exec01">
+    <span class="num">1</span>
+    <h2>业务压力与动机</h2>
+    <p class="why">目的：了解业务增长与创新压力，作为课程业务相关性的依据。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>业务增长或创新上，当前面临什么压力，为什么现在要抓价值创新？</li>
+    </ol>
+    <div class="follow">追问：压力主要来自增长、竞争还是用户变化？</div>
+    <div class="grid2">
+      <div><label>记录 · 业务压力与动机</label><textarea placeholder="压力来源、变化、投入动机"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 2 最想解决的问题 -->
+  <div class="card section" data-course="七创奇迹" data-level="高层" data-section-id="QJ_exec02">
+    <span class="num">2</span>
+    <h2>最想解决的问题</h2>
+    <p class="why">目的：锁定高层最想解决的一个业务问题。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>在用户价值或创新上，您最想解决哪一个业务问题？</li>
+    </ol>
+    <div class="follow">追问：如果只能解决一个，您选哪个？为什么？</div>
+    <div class="grid2">
+      <div><label>记录 · 最想解决的问题</label><textarea placeholder="业务问题、优先级、原因"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 3 学员能力需求 -->
+  <div class="card section" data-course="七创奇迹" data-level="高层" data-section-id="QJ_exec03">
+    <span class="num">3</span>
+    <h2>学员能力需求</h2>
+    <p class="why">目的：明确对学员用户视角与创新能力的期待。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>您希望学员在用户视角和价值创新上补哪方面能力？</li>
+    </ol>
+    <div class="follow">追问：现在最缺的是洞察、创意还是验证？</div>
+    <div class="grid2">
+      <div><label>记录 · 学员能力需求</label><textarea placeholder="能力缺口、期待层级"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 4 高绩效学员特点 -->
+  <div class="card section" data-course="七创奇迹" data-level="高层" data-section-id="QJ_exec04">
+    <span class="num">4</span>
+    <h2>高绩效学员特点</h2>
+    <p class="why">目的：采集创新项目上高绩效样本特征。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>在创新项目或用户洞察上表现优异的学员有什么特点，您会怎么推荐他们？</li>
+    </ol>
+    <div class="follow">追问：能举一个具体的人或例子吗？</div>
+    <div class="grid2">
+      <div><label>记录 · 高绩效学员特点</label><textarea placeholder="行为特点、推荐理由、例子"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 5 期待的改变 -->
+  <div class="card section" data-course="七创奇迹" data-level="高层" data-section-id="QJ_exec05">
+    <span class="num">5</span>
+    <h2>期待的改变</h2>
+    <p class="why">目的：确认训后期待，用于设计课程产出与评估。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>训后您最期待学员在创新思路和方法上看到什么改变？</li>
+    </ol>
+    <div class="follow">追问：这个改变怎么被看到？由谁判断？</div>
+    <div class="grid2">
+      <div><label>记录 · 期待的改变</label><textarea placeholder="改变内容、可观察证据、判断人"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 6 能力与绩效改善 -->
+  <div class="card section" data-course="七创奇迹" data-level="高层" data-section-id="QJ_exec06">
+    <span class="num">6</span>
+    <h2>能力与绩效改善</h2>
+    <p class="why">目的：建立创新能力与业务结果的因果链。</p>
+    <h3>课程简介话术（先说，再问）</h3>
+    <div class="script">
+      “七创奇迹是以用户为中心的价值创新课程，沿共情—创造—构建三阶段把概念方案推向验证。”
+    </div>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>哪些能力和行为的改变，最可能带动创新产出和用户价值的改善？</li>
+    </ol>
+    <div class="follow">追问：哪个改变最直接？为什么？</div>
+    <div class="grid2">
+      <div><label>记录 · 能力与绩效改善</label><textarea placeholder="能力/行为改变、绩效影响、因果关系"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 7 AI 访谈总结 -->
+  <div class="card" data-course="七创奇迹" data-level="高层" data-section-id="QJ_exec07">
+    <h2>7 · AI 访谈总结</h2>
+    <p class="why">依据上方问题与记录自动生成；人工只做校验，不改写原话。</p>
+    <div class="toolbar" style="justify-content:flex-start">
+      <button type="button" id="QJ_exec_aiSummary">AI 总结</button>
+      <button type="button" class="ghost" id="QJ_exec_copyPrompt">复制给 AI（降级）</button>
+      <button type="button" class="ghost" id="QJ_exec_download">↓ 下载 Word</button>
+      <span class="ai-status" id="QJ_exec_aiStatus">正在连接智能服务…</span>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div><label>学员画像</label><textarea id="QJ_exec_sumProfile" placeholder="AI 生成"></textarea></div>
+      <div><label>关键发现</label><textarea id="QJ_exec_sumFindings" placeholder="AI 生成"></textarea></div>
+      <div><label>修订启示</label><textarea id="QJ_exec_sumImplications" placeholder="AI 生成"></textarea></div>
+      <div><label>直接引用原话</label><textarea id="QJ_exec_sumQuotes" placeholder="AI 生成，保留原表达"></textarea></div>
+    </div>
+  </div>
+
+  </div>
+</div>
+<div class="level-group hidden" data-level-group="HR">
+  <div class="resp-pane" data-level="HR" data-resp="1">
+  <!-- 0 访谈信息 -->
+  <div class="card" data-course="七创奇迹" data-level="HR" data-section-id="QJ_hr00">
+    <h2>0 · 访谈信息</h2>
+    <div class="meta">
+      <div><label>受访者</label><input placeholder="姓名 / anonymized"></div>
+      <div><label>岗位</label><input placeholder="如：业务负责人 / HR 负责人"></div>
+      <div><label>行业 / 业务</label><input placeholder="如：制造业 / 项目型业务"></div>
+      <div><label>访谈人 / 日期</label><input placeholder="访谈人 / YYYY-MM-DD"></div>
+    </div>
+    <div class="note" style="margin-top:14px">
+      <b>操作规则：</b>总时长 20–30 分钟。围绕业务需要与学员能力需求回答，不展开具体任务或模块细节；逐字记录关键原话。
+    </div>
+    <h3>开场话术</h3>
+    <div class="script">
+      “感谢你抽时间。我们在设计一门关于七创奇迹的课程，想先了解业务需要和你们对学员能力的期待，而不是先讲课程。按你的真实感受回答即可，内容只用于课程设计，会做匿名处理。”
+    </div>
+  </div>
+
+  <!-- 1 三为什么 -->
+  <div class="card section" data-course="七创奇迹" data-level="HR" data-section-id="QJ_hr01">
+    <span class="num">1</span>
+    <h2>三为什么</h2>
+    <p class="why">目的：确认项目立项逻辑——主题、人群与时机的合理性。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>为什么选价值创新这个主题，为什么是这批学员，为什么是现在？</li>
+    </ol>
+    <div class="follow">追问：三个里面，哪个理由最硬？</div>
+    <div class="grid2">
+      <div><label>记录 · 主题 / 人群 / 时机</label><textarea placeholder="主题缘起、人群依据、时间节点"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 2 共性短板 -->
+  <div class="card section" data-course="七创奇迹" data-level="HR" data-section-id="QJ_hr02">
+    <span class="num">2</span>
+    <h2>共性短板</h2>
+    <p class="why">目的：识别学员在用户理解和创新方法上的能力短板。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>这个主题上，学员在用户理解和创新方法上最共性的短板是什么？</li>
+    </ol>
+    <div class="follow">追问：这个短板在哪些场景最明显？</div>
+    <div class="grid2">
+      <div><label>记录 · 共性短板</label><textarea placeholder="短板描述、发生场景、普遍程度"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 3 高绩效学员情况 -->
+  <div class="card section" data-course="七创奇迹" data-level="HR" data-section-id="QJ_hr03">
+    <span class="num">3</span>
+    <h2>高绩效学员情况</h2>
+    <p class="why">目的：对比优秀学员与其他学员在创新上的行为差异。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>这个主题上，高绩效或表现优秀的学员通常是什么情况？</li>
+    </ol>
+    <div class="follow">追问：他们做对了什么别人没做的？</div>
+    <div class="grid2">
+      <div><label>记录 · 高绩效学员情况</label><textarea placeholder="优秀表现、关键行为、差异点"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 4 期待的改变 -->
+  <div class="card section" data-course="七创奇迹" data-level="HR" data-section-id="QJ_hr04">
+    <span class="num">4</span>
+    <h2>期待的改变</h2>
+    <p class="why">目的：明确 HR 视角的训后期待，与业务方对齐。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>对这批学员，您期待训后有什么改变？</li>
+    </ol>
+    <div class="follow">追问：这个改变和高层期待一致吗？</div>
+    <div class="grid2">
+      <div><label>记录 · 期待的改变</label><textarea placeholder="改变内容、与业务方对齐程度"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 5 训后迁移 -->
+  <div class="card section" data-course="七创奇迹" data-level="HR" data-section-id="QJ_hr05">
+    <span class="num">5</span>
+    <h2>训后迁移</h2>
+    <p class="why">目的：设计迁移机制，让创新方法回到真实项目。</p>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>训后打算怎么推动所学迁移回创新项目？</li>
+    </ol>
+    <div class="follow">追问：谁负责跟进？在什么节点检查？</div>
+    <div class="grid2">
+      <div><label>记录 · 训后迁移</label><textarea placeholder="迁移动作、责任人、检查节点"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 6 全周期任务与价值证明 -->
+  <div class="card section" data-course="七创奇迹" data-level="HR" data-section-id="QJ_hr06">
+    <span class="num">6</span>
+    <h2>全周期任务与价值证明</h2>
+    <p class="why">目的：厘清 HR 训前训中训后的核心任务与对内对外话术。</p>
+    <h3>课程简介话术（先说，再问）</h3>
+    <div class="script">
+      “七创奇迹是以用户为中心的价值创新课程，沿共情—创造—构建三阶段把概念方案推向验证。”
+    </div>
+    <h3>主问题</h3>
+    <ol class="q">
+      <li class="key-q"><span class="key-tag">重点</span>训前 / 训中 / 训后的核心任务和协作是怎样的，您怎么向高层证明项目价值、向学员说明参训目的？</li>
+    </ol>
+    <div class="follow">追问：现在最难向谁说清楚？</div>
+    <div class="grid2">
+      <div><label>记录 · 全周期协作与价值沟通</label><textarea placeholder="训前/训中/训后任务、协作方、价值证明、学员沟通"></textarea></div>
+      <div><label>原话 / 金句</label><textarea placeholder="保留受访者自己的表达"></textarea></div>
+    </div>
+  </div>
+
+  <!-- 7 AI 访谈总结 -->
+  <div class="card" data-course="七创奇迹" data-level="HR" data-section-id="QJ_hr07">
+    <h2>7 · AI 访谈总结</h2>
+    <p class="why">依据上方问题与记录自动生成；人工只做校验，不改写原话。</p>
+    <div class="toolbar" style="justify-content:flex-start">
+      <button type="button" id="QJ_hr_aiSummary">AI 总结</button>
+      <button type="button" class="ghost" id="QJ_hr_copyPrompt">复制给 AI（降级）</button>
+      <button type="button" class="ghost" id="QJ_hr_download">↓ 下载 Word</button>
+      <span class="ai-status" id="QJ_hr_aiStatus">正在连接智能服务…</span>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div><label>项目与学员画像</label><textarea id="QJ_hr_sumProfile" placeholder="AI 生成"></textarea></div>
+      <div><label>关键发现</label><textarea id="QJ_hr_sumFindings" placeholder="AI 生成"></textarea></div>
+      <div><label>修订启示</label><textarea id="QJ_hr_sumImplications" placeholder="AI 生成"></textarea></div>
+      <div><label>直接引用原话</label><textarea id="QJ_hr_sumQuotes" placeholder="AI 生成，保留原表达"></textarea></div>
+    </div>
+  </div>
+
+  </div>
+</div>
+</div>
+</div>
+
+
+<div class="global-tools">
+  <div class="foot">项目 / 客户只是本次会话内的标签，关闭页面即清空。开始下一位客户，请在「客户 / 项目」中新建。</div>
+</div>
+
+<script>
+/* ---------- Word 导出：ZIP + OOXML（零依赖） ---------- */
+const WNS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+function xesc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c])); }
+function utf8(s){ return new TextEncoder().encode(s); }
+const CRC_T = (() => {
+  const t = new Uint32Array(256);
+  for (let n=0; n<256; n++){ let c=n; for (let k=0;k<8;k++) c = (c&1) ? (0xEDB88320^(c>>>1)) : (c>>>1); t[n]=c>>>0; }
+  return t;
+})();
+function crc32(b){ let c=0xFFFFFFFF; for (let i=0;i<b.length;i++) c = CRC_T[(c^b[i])&255] ^ (c>>>8); return (c^0xFFFFFFFF)>>>0; }
+function concatBytes(arrays){
+  const len = arrays.reduce((a,b)=>a+b.length,0), out = new Uint8Array(len);
+  let o=0; arrays.forEach(a=>{ out.set(a,o); o+=a.length; }); return out;
+}
+function zipStored(files){
+  const parts=[], central=[]; let offset=0;
+  files.forEach(f=>{
+    const name=utf8(f.name), data=utf8(f.data), crc=crc32(data);
+    const lh=new Uint8Array(30+name.length), lv=new DataView(lh.buffer);
+    lv.setUint32(0,0x04034b50,true); lv.setUint16(4,20,true); lv.setUint16(6,0,true);
+    lv.setUint16(8,0,true); lv.setUint16(10,0,true); lv.setUint16(12,0,true);
+    lv.setUint32(14,crc,true); lv.setUint32(18,data.length,true); lv.setUint32(22,data.length,true);
+    lv.setUint16(26,name.length,true); lv.setUint16(28,0,true); lh.set(name,30);
+    parts.push(lh, data);
+
+    const ch=new Uint8Array(46+name.length), cv=new DataView(ch.buffer);
+    cv.setUint32(0,0x02014b50,true); cv.setUint16(4,20,true); cv.setUint16(6,20,true);
+    cv.setUint16(8,0,true); cv.setUint16(10,0,true); cv.setUint16(12,0,true); cv.setUint16(14,0,true);
+    cv.setUint32(16,crc,true); cv.setUint32(20,data.length,true); cv.setUint32(24,data.length,true);
+    cv.setUint16(28,name.length,true); cv.setUint16(30,0,true); cv.setUint16(32,0,true);
+    cv.setUint16(34,0,true); cv.setUint16(36,0,true); cv.setUint32(38,0,true);
+    cv.setUint32(42,offset,true); ch.set(name,46); central.push(ch);
+    offset += lh.length + data.length;
+  });
+  const cdSize=central.reduce((a,c)=>a+c.length,0);
+  const eo=new Uint8Array(22), ev=new DataView(eo.buffer);
+  ev.setUint32(0,0x06054b50,true); ev.setUint16(4,0,true); ev.setUint16(6,0,true);
+  ev.setUint16(8,files.length,true); ev.setUint16(10,files.length,true);
+  ev.setUint32(12,cdSize,true); ev.setUint32(16,offset,true); ev.setUint16(20,0,true);
+  return new Blob([concatBytes([...parts,...central,eo])], {type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+}
+function pDoc(text, opt){
+  opt=opt||{};
+  const size=opt.size||21, color=opt.color||'1B2733', bold=opt.bold?1:0;
+  const shade=opt.shade ? '<w:shd w:val="clear" w:color="auto" w:fill="'+opt.shade+'"/>' : '';
+  const rule=opt.rule ? '<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="4" w:color="C8871E"/></w:pBdr>' : '';
+  return '<w:p><w:pPr><w:spacing w:before="'+(opt.before||0)+'" w:after="'+(opt.after==null?80:opt.after)+'" w:line="340" w:lineRule="auto"/>'+shade+rule+'</w:pPr>'+
+    '<w:r><w:rPr><w:rFonts w:ascii="Microsoft YaHei" w:eastAsia="Microsoft YaHei" w:hAnsi="Microsoft YaHei"/>'+
+    '<w:b w:val="'+bold+'"/><w:color w:val="'+color+'"/><w:sz w:val="'+size+'"/><w:szCs w:val="'+size+'"/></w:rPr>'+
+    '<w:t xml:space="preserve">'+xesc(text)+'</w:t></w:r></w:p>';
+}
+function paraDoc(text, opt){ return String(text==null?'':text).split(/\n+/).filter(Boolean).map(t=>pDoc(t,opt)).join('') || pDoc('',opt); }
+function hDoc(text, level){
+  return pDoc(text, {size: level===1?30:24, bold:true, color:'1E3A5F', before: level===1?80:160, after:70});
+}
+function cellDoc(text, w, header){
+  const shade=header?'<w:shd w:val="clear" w:color="auto" w:fill="1E3A5F"/>':'';
+  const color=header?'FFFFFF':'1B2733';
+  return '<w:tc><w:tcPr><w:tcW w:w="'+w+'" w:type="dxa"/>'+shade+'<w:vAlign w:val="center"/></w:tcPr>'+
+    '<w:p><w:pPr><w:spacing w:before="50" w:after="50" w:line="300" w:lineRule="auto"/></w:pPr>'+
+    '<w:r><w:rPr><w:rFonts w:ascii="Microsoft YaHei" w:eastAsia="Microsoft YaHei" w:hAnsi="Microsoft YaHei"/>'+
+    '<w:b w:val="'+(header?1:0)+'"/><w:color w:val="'+color+'"/><w:sz w:val="21"/></w:rPr>'+
+    '<w:t xml:space="preserve">'+xesc(text)+'</w:t></w:r></w:p></w:tc>';
+}
+function tableDoc(header, rows, widths){
+  const rowXml = cells => '<w:tr>'+cells.map((c,i)=>cellDoc(c,widths[i],false)).join('')+'</w:tr>';
+  return '<w:tbl><w:tblPr><w:tblW w:w="9026" w:type="dxa"/><w:tblBorders>'+
+    ['top','left','bottom','right','insideH','insideV'].map(s=>'<w:'+s+' w:val="single" w:sz="4" w:color="DCE3EC"/>').join('')+
+    '</w:tblBorders><w:tblCellMar><w:top w:w="80" w:type="dxa"/><w:left w:w="110" w:type="dxa"/><w:bottom w:w="80" w:type="dxa"/><w:right w:w="110" w:type="dxa"/></w:tblCellMar></w:tblPr>'+
+    '<w:tblGrid>'+widths.map(w=>'<w:gridCol w:w="'+w+'"/>').join('')+'</w:tblGrid>'+
+    (header?'<w:tr><w:trPr><w:tblHeader w:val="true"/></w:trPr>'+header.map((c,i)=>cellDoc(c,widths[i],true)).join('')+'</w:tr>':'')+
+    rows.map(rowXml).join('')+'</w:tbl>';
+}
+function stylesXml(){
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+    '<w:styles xmlns:w="'+WNS+'"><w:docDefaults><w:rPrDefault><w:rPr>'+
+    '<w:rFonts w:ascii="Microsoft YaHei" w:eastAsia="Microsoft YaHei" w:hAnsi="Microsoft YaHei"/>'+
+    '<w:sz w:val="21"/><w:szCs w:val="21"/></w:rPr></w:rPrDefault></w:docDefaults>'+
+    '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style></w:styles>';
+}
+function makeDocxBlob(parts){
+  const documentXml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+    '<w:document xmlns:w="'+WNS+'" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>'+
+    parts.join('')+pDoc('')+
+    '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1200" w:right="1440" w:bottom="1200" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>'+
+    '</w:body></w:document>';
+  return zipStored([
+    {name:'[Content_Types].xml', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'+
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'+
+      '<Default Extension="xml" ContentType="application/xml"/>'+
+      '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'+
+      '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'+
+      '</Types>'},
+    {name:'_rels/.rels', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'+
+      '</Relationships>'},
+    {name:'word/document.xml', data:documentXml},
+    {name:'word/_rels/document.xml.rels', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'+
+      '</Relationships>'},
+    {name:'word/styles.xml', data:stylesXml()}
+  ]);
+}
+function safeName(s){ return String(s||'文档').replace(/[\\/:*?"<>|]/g,'_').slice(0,60); }
+function saveDocx(blob, name){
+  const url=URL.createObjectURL(blob), a=document.createElement('a');
+  a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 1500);
+}
+
+/* 云客户端：复用免密钥 LLM；失败时降级为复制提示词 */
+const PUBLIC={endpoint:"https://hope-march-case.app.workbuddy.host",publishableKey:"wbpk_gDrLjutwMLje7XX5x6SNCd_3zjvaAeEHX7FbagD14FgcbNa3vFTvv3K"};
+let cloud=null,model=null,cloudReady=false;
+try{
+  cloud=WorkBuddyCloud.createWorkBuddyCloud(PUBLIC);
+  cloud.llm.models.list().then(ms=>{
+    const m=(ms||[]).find(x=>x.disabled!==true);
+    if(m){ model=m; cloudReady=true; document.querySelectorAll('.ai-status').forEach(e=>e.textContent='智能服务已就绪'); }
+    else document.querySelectorAll('.ai-status').forEach(e=>e.textContent='智能服务暂不可用，可用降级按钮');
+  }).catch(()=>{ document.querySelectorAll('.ai-status').forEach(e=>e.textContent='智能服务暂不可用，可用降级按钮'); });
+}catch(e){ document.querySelectorAll('.ai-status').forEach(e=>e.textContent='智能服务暂不可用，可用降级按钮'); }
+
+/* 项目 / 客户：归属到课程下，纯前端本机隔离；不再提供 JSON 导入导出 */
+const PROJECTS_KEY='interview:projects:v2', COURSE_PROJECTS_KEY='interview:courseprojects:v2', CURRENT_KEY='interview:current:v2';
+const COURSE_KEYS=['M','MY','HX','QJ'];
+let projects={}, courseProjects={M:[],MY:[],HX:[],QJ:[]}, currentByCourse={}, currentLevelByCourse={};
+const respondentBindings=[], aggregateBindings=[];
+function newId(){ return 'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+function escHtml(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function currentPid(courseKey){ return currentByCourse[courseKey]||''; }
+function currentName(courseKey){ const p=projects[currentPid(courseKey)]; return p?p.name:'未命名项目'; }
+function saveAll(){ try{ sessionStorage.setItem(PROJECTS_KEY,JSON.stringify(projects)); sessionStorage.setItem(COURSE_PROJECTS_KEY,JSON.stringify(courseProjects)); sessionStorage.setItem(CURRENT_KEY,JSON.stringify(currentByCourse)); }catch(e){} }
+function initProjects(){
+  try{ projects=JSON.parse(sessionStorage.getItem(PROJECTS_KEY)||'{}')||{}; }catch(e){ projects={}; }
+  try{ courseProjects=JSON.parse(sessionStorage.getItem(COURSE_PROJECTS_KEY)||'{}')||{}; }catch(e){ courseProjects={}; }
+  try{ currentByCourse=JSON.parse(sessionStorage.getItem(CURRENT_KEY)||'{}')||{}; }catch(e){ currentByCourse={}; }
+  try{
+    const old=JSON.parse(sessionStorage.getItem('interview:projects:v1')||'{}')||{};
+    if(Object.keys(old).length){
+      projects=Object.assign({},old,projects);
+      COURSE_KEYS.forEach(c=>{ if(!(courseProjects[c]||[]).length) courseProjects[c]=Object.keys(old); });
+      sessionStorage.removeItem('interview:projects:v1'); sessionStorage.removeItem('interview:current:v1');
+      saveAll();
+    }
+  }catch(e){}
+  COURSE_KEYS.forEach(c=>{
+    if(!Array.isArray(courseProjects[c])) courseProjects[c]=[];
+    if(!projects[currentByCourse[c]]) delete currentByCourse[c];
+  });
+}
+const LEVEL_KEYS=['学员','高层','HR'];
+function keyFor(pid,courseKey,level,r){ return 'interview:v2:'+pid+':'+courseKey+':'+level+':r'+r; }
+function aggKeyFor(pid,courseKey){ return 'interview:v2:'+pid+':'+courseKey+':汇总'; }
+function storageKey(courseKey,level,r){ return keyFor(currentPid(courseKey),courseKey,level,r); }
+function aggregateKey(courseKey){ return aggKeyFor(currentPid(courseKey),courseKey); }
+function idPrefix(courseKey,level,r){
+  if(level==='学员') return r===1?courseKey:courseKey+'_r'+r;
+  return courseKey+'_'+(level==='高层'?'exec':'hr');
+}
+function loadCourse(courseKey){
+  respondentBindings.filter(b=>b.courseKey===courseKey).forEach(b=>loadPane(b.pane,storageKey(b.courseKey,b.level,b.r)));
+  aggregateBindings.filter(b=>b.courseKey===courseKey).forEach(b=>loadPane(b.pane,aggregateKey(b.courseKey)));
+}
+function loadAllPanes(){ COURSE_KEYS.forEach(loadCourse); }
+
+/* 逐级折叠：课程 → 项目 → 层级 → 学员 */
+function paneOf(courseKey){ return document.querySelector('.course-pane[data-key="'+courseKey+'"]'); }
+function stageOf(courseKey,name){ return paneOf(courseKey).querySelector('.stage[data-stage="'+name+'"]'); }
+function toggleStage(courseKey,name,open){
+  const st=stageOf(courseKey,name); if(!st||st.classList.contains('hidden')) return;
+  st.classList.toggle('collapsed', open===undefined ? !st.classList.contains('collapsed') : !open);
+}
+function renderProjects(courseKey){
+  const pane=paneOf(courseKey), ids=courseProjects[courseKey]||[], selected=currentPid(courseKey);
+  pane.querySelector('#'+courseKey+'_projectCount').textContent = ids.length? ids.length+' 个' : '未建立';
+  const list=pane.querySelector('#'+courseKey+'_projectList');
+  list.innerHTML = ids.length ? ids.map(id=>
+    '<div class="project-row'+(id===selected?' selected':'')+'">'+
+      '<button type="button" class="project-open" data-open="'+id+'">'+(id===selected?'<b>● </b>':'')+escHtml(projects[id].name)+'</button>'+
+      (id===selected?'<button type="button" class="mini-link" data-rename="1">重命名</button><button type="button" class="mini-link" data-delete="1">删除</button>':'')+
+    '</div>').join('') : '<div class="project-empty">还没有项目。在下方输入客户 / 项目名称新建，或打开已有项目。</div>';
+  list.querySelectorAll('.project-open').forEach(b=>b.onclick=()=>openProject(courseKey,b.dataset.open));
+  list.querySelectorAll('[data-rename]').forEach(b=>b.onclick=()=>renameProject(courseKey));
+  list.querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>deleteProject(courseKey));
+}
+function resetLower(courseKey){
+  stageOf(courseKey,'level').classList.remove('hidden');
+  stageOf(courseKey,'level').classList.remove('collapsed');
+  const resp=stageOf(courseKey,'respondent');
+  resp.classList.remove('hidden'); resp.classList.add('collapsed');
+  paneOf(courseKey).querySelectorAll('.resp-pane').forEach(p=>p.classList.remove('active'));
+  document.getElementById(courseKey+'_respTabs').innerHTML='';
+  document.getElementById(courseKey+'_respMeta').textContent='';
+}
+function openProject(courseKey,pid){
+  currentByCourse[courseKey]=pid; saveAll();
+  renderProjects(courseKey); resetLower(courseKey);
+  const level=stageOf(courseKey,'level'); level.classList.remove('hidden');
+  document.getElementById(courseKey+'_levelMeta').textContent=currentName(courseKey);
+  renderLevels(courseKey); toggleStage(courseKey,'level',true);
+  loadCourse(courseKey);
+}
+function addProject(courseKey){
+  const inp=document.getElementById(courseKey+'_newProjectName'), name=inp.value.trim();
+  if(!name){ alert('请先填写客户 / 项目名称'); return; }
+  const id=newId(); projects[id]={id,name,created:new Date().toISOString()};
+  (courseProjects[courseKey]=courseProjects[courseKey]||[]).push(id);
+  inp.value=''; saveAll(); openProject(courseKey,id);
+}
+function renameProject(courseKey){
+  const pid=currentPid(courseKey); if(!pid) return;
+  const name=prompt('新的客户 / 项目名称',currentName(courseKey));
+  if(!name||!name.trim()) return;
+  projects[pid].name=name.trim(); saveAll(); renderProjects(courseKey);
+  document.getElementById(courseKey+'_levelMeta').textContent=currentName(courseKey);
+}
+function deleteProject(courseKey){
+  const pid=currentPid(courseKey); if(!pid) return;
+  if(!confirm('删除「'+currentName(courseKey)+'」在该课程下的全部访谈数据？此操作不可撤销。')) return;
+  COURSE_KEYS.forEach(c=>LEVEL_KEYS.forEach(l=>[1,2,3].forEach(r=>sessionStorage.removeItem(keyFor(pid,c,l,r)))));
+  sessionStorage.removeItem(aggKeyFor(pid,courseKey));
+  courseProjects[courseKey]=courseProjects[courseKey].filter(x=>x!==pid);
+  COURSE_KEYS.forEach(c=>{ if(currentByCourse[c]===pid) delete currentByCourse[c]; });
+  if(!COURSE_KEYS.some(c=>(courseProjects[c]||[]).indexOf(pid)>=0)) delete projects[pid];
+  saveAll(); renderProjects(courseKey); resetLower(courseKey); loadCourse(courseKey);
+}
+function renderLevels(courseKey){
+  const box=document.getElementById(courseKey+'_levelList');
+  const active=currentLevelByCourse[courseKey]||'学员';
+  box.innerHTML=LEVEL_KEYS.map(l=>'<button type="button" class="level-btn'+(l===active?' active':'')+'" data-level="'+l+'">'+l+'</button>').join('');
+  box.querySelectorAll('.level-btn').forEach(b=>b.onclick=()=>openLevel(courseKey,b.dataset.level));
+}
+function openLevel(courseKey,level){
+  if(!currentPid(courseKey)){ alert('请先建立或打开客户 / 项目'); return; }
+  currentLevelByCourse[courseKey]=level;
+  renderLevels(courseKey);
+  const pane=paneOf(courseKey);
+  pane.querySelectorAll('.level-group').forEach(g=>g.classList.toggle('hidden',g.dataset.levelGroup!==level));
+  const st=stageOf(courseKey,'respondent'); st.classList.remove('hidden');
+  const tabs=document.getElementById(courseKey+'_respTabs');
+  const defs=level==='学员'
+    ? [['1','学员 1'],['2','学员 2'],['3','学员 3'],['ALL','汇总（给甲方）']]
+    : [['1',level+'访谈']];
+  tabs.innerHTML=defs.map(x=>'<button type="button" class="resp-tab'+(x[0]==='ALL'?' all':'')+'" data-level="'+level+'" data-resp="'+x[0]+'">'+x[1]+'</button>').join('');
+  tabs.querySelectorAll('.resp-tab').forEach(b=>b.onclick=()=>selectRespondent(courseKey,b.dataset.level,b.dataset.resp));
+  document.getElementById(courseKey+'_respMeta').textContent=level+' · '+currentName(courseKey);
+  toggleStage(courseKey,'respondent',true);
+  selectRespondent(courseKey,level,'1');
+}
+function selectRespondent(courseKey,level,r){
+  const pane=paneOf(courseKey);
+  pane.querySelectorAll('.resp-tab').forEach(x=>x.classList.toggle('active',x.dataset.level===level&&x.dataset.resp===r));
+  const grp=pane.querySelector('[data-level-group="'+level+'"]');
+  if(grp) grp.querySelectorAll('.resp-pane').forEach(p=>p.classList.toggle('active',p.dataset.resp===r));
+}
+
+/* 课程标签切换 */
+document.querySelectorAll('.course-tab').forEach(t=>t.onclick=()=>{
+  document.querySelectorAll('.course-tab').forEach(x=>x.classList.toggle('active',x===t));
+  document.querySelectorAll('.course-pane').forEach(p=>p.classList.toggle('active',p.dataset.course===t.dataset.course));
+  const pane=document.querySelector('.course-pane[data-course="'+t.dataset.course+'"]');
+  if(pane) loadCourse(pane.dataset.key);
+  window.scrollTo(0,0);
+});
+/* 折叠标题 */
+document.querySelectorAll('.stage-head').forEach(h=>h.onclick=()=>toggleStage(h.closest('.course-pane').dataset.key,h.dataset.stageHead));
+
+/* 克隆学员 2 / 3：不复制题库，只复制一份模板并重编 id */
+function cloneRespondents(){
+  document.querySelectorAll('.course-pane').forEach(pane=>{
+    const key=pane.dataset.key;
+    const grp=pane.querySelector('[data-level-group="学员"]');
+    const proto=grp.querySelector('.resp-pane[data-level="学员"][data-resp="1"]');
+    const all=grp.querySelector('.resp-pane[data-resp="ALL"]');
+    [2,3].forEach(n=>{
+      const clone=proto.cloneNode(true);
+      clone.dataset.resp=String(n);
+      clone.querySelectorAll('[id]').forEach(el=>{
+        el.id=el.id.replace(new RegExp('^('+key+')_'),'$1_r'+n+'_');
+      });
+      all.parentNode.insertBefore(clone, all);
+    });
+  });
+}
+cloneRespondents();
+
+function fieldsOf(pane){ return [...pane.querySelectorAll('input,textarea')]; }
+function savePane(pane,key){ if(key.indexOf('interview:v2::')===0) return; try{ sessionStorage.setItem(key,JSON.stringify(fieldsOf(pane).map(f=>f.value))); }catch(e){} }
+function loadPane(pane,key){
+  const fs=fieldsOf(pane);
+  fs.forEach(f=>{ f.value=''; });
+  if(key.indexOf('interview:v2::')===0) return;
+  try{
+    const vals=JSON.parse(sessionStorage.getItem(key)||'null');
+    if(Array.isArray(vals)) fs.forEach((f,i)=>{ if(typeof vals[i]==='string') f.value=vals[i]; });
+  }catch(e){}
+}
+function respKey(courseKey,level,r){ return idPrefix(courseKey,level,r); }
+function hasRecords(pane){ return [...pane.querySelectorAll('.section textarea')].some(t=>t.value.trim().length>4); }
+
+function collectInterview(pane){
+  return [...pane.querySelectorAll('.section')].map(sec=>{
+    const title=sec.querySelector('h2').textContent.trim();
+    const qs=[...sec.querySelectorAll('ol.q li')].map((li,i)=>(i+1)+'. '+li.textContent.replace('重点','').trim());
+    const recs=[...sec.querySelectorAll('textarea')].map((t,i)=>'记录'+(i+1)+'：'+t.value.trim()).filter(x=>x.length>4);
+    return '【'+title+'】\n问题：'+qs.join('；')+'\n记录：'+(recs.join('；')||'（无记录）');
+  }).join('\n\n');
+}
+function systemPrompt(course,level){
+  if(level && level!=='学员'){
+    const role=level==='高层'?'企业高层':'HR 负责人';
+    return '你是课程设计访谈分析助手，访谈对象是'+role+'。严格依据访谈问题和记录，输出四段，每段用方括号标题标记，不要前言、不要markdown：\n'+
+      '【画像】一句话描述该角色所述的业务处境与核心诉求。\n'+
+      '【发现】2到3条关键发现，每条一句，只写记录支持的结论。\n'+
+      '【修订启示】2到3条，针对'+course+'课程提出可执行的修订建议（业务相关性、能力目标、案例与研讨重点）。\n'+
+      '【原话】2到3条直接引用的原话，保留受访者表达。\n'+
+      '禁止编造记录中没有的事实；某段证据不足就写“记录不足”。';
+  }
+  return '你是课程设计访谈分析助手。严格依据访谈问题和记录，输出四段，每段用方括号标题标记，不要前言、不要markdown：\n'+
+    '【画像】一句话学员画像，写业务处境与最痛点。\n'+
+    '【发现】2到3条关键发现，每条一句，只写记录支持的结论。\n'+
+    '【修订启示】2到3条，针对'+course+'课程提出可执行的修订建议（案例行业、角色冲突、研讨重点）。\n'+
+    '【原话】2到3条直接引用的原话，保留受访者表达。\n'+
+    '禁止编造记录中没有的事实；某段证据不足就写“记录不足”。';
+}
+function aggregatePrompt(course,blocks){
+  return '你是课程设计访谈汇总助手。下面是同一门课程的若干名学员访谈记录与各自总结。'+
+    '请生成一份给甲方看的精炼总结，严格依据材料，不编造，不写受访者姓名。输出五段，每段用方括号标题标记，不要前言、不要markdown：\n'+
+    '【画像】2到3名学员的整体画像与共性业务处境，匿名。\n'+
+    '【发现】3到5条关键发现，每条一句，标注几名学员提及。\n'+
+    '【定制建议】针对'+course+'课程的可执行建议：案例行业、角色冲突、研讨重点、模拟参数难度。\n'+
+    '【分歧与共识】不同岗位或业务之间的立场差异，以及大家一致认同的部分；若材料不足写“记录不足”。\n'+
+    '【原话】2到3条直接引用，标注学员A / 学员B，保留原表达。\n'+
+    '某段证据不足就写“记录不足”。\n\n'+blocks.join('\n\n---\n\n');
+}
+function pickPart(text,name){
+  const m=text.match(new RegExp('【\\s*'+name+'\\s*】\\s*([\\s\\S]*?)(?=【|$)'));
+  return m&&m[1]?m[1].trim():'';
+}
+function copyText(t,okMsg){
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(()=>alert(okMsg));
+  else { const ta=document.createElement('textarea'); ta.value=t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); alert(okMsg); }
+}
+
+/* 个人总结 Word：只导出四段总结，不含其他学员信息 */
+function individualDocxParts(course,project,label,data,level){
+  const lv=level&&level!=='学员'?level+'访谈':'学员访谈';
+  const p=[pDoc('习智场景化模拟学习 课前访谈',{size:18,color:'6B7787',after:40})];
+  p.push(pDoc(course+' · '+lv+'个人总结',{size:30,bold:true,color:'1E3A5F',after:50}));
+  p.push(pDoc('客户 / 项目：'+project+'    访谈对象：'+label,{size:20,bold:true,color:'C8871E',after:40}));
+  p.push(pDoc('基于本人问题与记录生成 · '+new Date().toLocaleDateString('zh-CN'),{size:18,color:'6B7787',after:180,rule:true}));
+  [['一、学员画像','sumProfile'],['二、关键发现','sumFindings'],['三、修订启示','sumImplications'],['四、直接引用原话','sumQuotes']].forEach(([h,k])=>{
+    p.push(hDoc(h,2)); p.push(paraDoc(data[k]||'（记录不足）'));
+  });
+  return p;
+}
+function makeIndividualDocx(course,project,label,data,level){ return makeDocxBlob(individualDocxParts(course,project,label,data,level)); }
+
+/* 单个学员：完整访谈 + 个人总结 */
+function bindRespondent(courseKey,courseName,level,r){
+  const idKey=respKey(courseKey,level,r);
+  const pane=document.querySelector('.course-pane[data-key="'+courseKey+'"] .resp-pane[data-level="'+level+'"][data-resp="'+r+'"]');
+  if(!pane){ console.error('未找到访谈面板',courseKey,level,r); return; }
+  const status=document.getElementById(idKey+'_aiStatus');
+  const fill=text=>{
+    [['画像','sumProfile'],['发现','sumFindings'],['修订启示','sumImplications'],['原话','sumQuotes']].forEach(([n,id])=>{
+      const el=document.getElementById(idKey+'_'+id); if(el) el.value=pickPart(text,n)||'（记录不足）';
+    });
+  };
+  const prompt=()=>systemPrompt(courseName,level)+'\n\n'+collectInterview(pane);
+  const who=level==='学员'?('学员 '+String.fromCharCode(64+r)):level;
+  respondentBindings.push({courseKey,level,r,pane});
+  pane.addEventListener('input',()=>savePane(pane,storageKey(courseKey,level,r)));
+  document.getElementById(idKey+'_copyPrompt').onclick=function(){
+    copyText(prompt(),'提示词已复制。粘贴到 AI 对话，四段结果分别填入本访谈的总结区。');
+  };
+  document.getElementById(idKey+'_download').onclick=function(){
+    if(!currentPid(courseKey)){ alert('请先打开或建立客户 / 项目'); return; }
+    const data=Object.fromEntries(['sumProfile','sumFindings','sumImplications','sumQuotes']
+      .map(id=>[id,(document.getElementById(idKey+'_'+id)||{}).value||'']));
+    const project=currentName(courseKey);
+    saveDocx(makeIndividualDocx(courseName,project,who,data,level),
+      safeName(project+'_'+courseName+'_'+who+'_访谈总结')+'.docx');
+  };
+  document.getElementById(idKey+'_aiSummary').onclick=async function(){
+    const btn=this;
+    if(!cloudReady||!model){ alert('智能服务未就绪。已可复制提示词走降级路径。'); return; }
+    btn.disabled=true; btn.textContent='正在总结…'; if(status) status.textContent='正在根据问题与记录生成总结…';
+    let text='';
+    try{
+      const opt={model:model.id,messages:[{role:'system',content:systemPrompt(courseName,level)},{role:'user',content:collectInterview(pane)}],stream:true,max_tokens:1200};
+      for await(const chunk of cloud.llm.chat.completions.create(opt)){
+        const d=chunk.choices&&chunk.choices[0]&&chunk.choices[0].delta;
+        if(d&&d.content) text+=d.content;
+      }
+      if(!text) throw new Error('EMPTY');
+      fill(text);
+      if(status) status.textContent='智能服务已就绪 · 总结已生成';
+    }catch(e){
+      if(status) status.textContent='总结失败，可用降级按钮';
+      alert('自动总结失败。请点「复制给 AI（降级）」手动生成。');
+    }finally{
+      btn.disabled=false; btn.textContent='AI 总结';
+    }
+  };
+}
+
+/* 汇总：只取已填写的学员，空位自动跳过 */
+function aggregateBlocks(courseKey){
+  const blocks=[];
+  [1,2,3].forEach(r=>{
+    const pane=document.querySelector('.course-pane[data-key="'+courseKey+'"] .resp-pane[data-level="学员"][data-resp="'+r+'"]');
+    if(pane&&hasRecords(pane)){
+      const txt=collectInterview(pane);
+      const k=respKey(courseKey,'学员',r);
+      const vals=[['画像','Profile'],['发现','Findings'],['修订启示','Implications'],['原话','Quotes']]
+        .map(([n,id])=>n+'：'+((document.getElementById(k+'_sum'+id)||{}).value||'（未生成）')).join('\n');
+      blocks.push('【学员 '+String.fromCharCode(64+r)+'】\n'+txt+'\n个人总结：\n'+vals);
+    }
+  });
+  return blocks;
+}
+function summaryDocxParts(course,data,n,project){
+  const p=[pDoc('习智场景化模拟学习 课前访谈',{size:18,color:'6B7787',after:40})];
+  p.push(pDoc(course+' · 学员访谈精炼总结',{size:30,bold:true,color:'1E3A5F',after:50}));
+  p.push(pDoc('客户 / 项目：'+(project||'未命名项目'),{size:20,bold:true,color:'C8871E',after:40}));
+  p.push(pDoc('基于 '+n+' 名学员访谈 · 匿名处理 · '+new Date().toLocaleDateString('zh-CN'),{size:18,color:'6B7787',after:180,rule:true}));
+  [['一、学员整体画像','profile'],['二、关键发现 Top 3–5','findings'],
+   ['三、课程定制建议','implications'],['四、分歧与共识','divergence'],['五、可直接引用原话','quotes']].forEach(([h,k])=>{
+    p.push(hDoc(h,2));
+    p.push(paraDoc(data[k]||'（记录不足）'));
+  });
+  return p;
+}
+function makeSummaryDocx(course,data,n,project){ return makeDocxBlob(summaryDocxParts(course,data,n,project)); }
+
+function bindAggregate(courseKey,courseName){
+  const pre=courseKey+'_ALL_';
+  const status=document.getElementById(pre+'aiStatus');
+  const pane=document.querySelector('.course-pane[data-key="'+courseKey+'"] .resp-pane[data-resp="ALL"]');
+  aggregateBindings.push({courseKey,pane});
+  pane.addEventListener('input',()=>savePane(pane,aggregateKey(courseKey)));
+  const ids={profile:'profile',findings:'findings',implications:'implications',divergence:'divergence',quotes:'quotes'};
+  const read=()=>Object.fromEntries(Object.keys(ids).map(k=>[k,(document.getElementById(pre+k)||{}).value||'']));
+  const blocks=()=>aggregateBlocks(courseKey);
+  document.getElementById(pre+'copyPrompt').onclick=function(){
+    const b=blocks();
+    if(!b.length){ alert('还没有学员记录可汇总。'); return; }
+    copyText(aggregatePrompt(courseName,b),'提示词已复制。粘贴到 AI 对话，五段结果分别填入汇总区。');
+  };
+  document.getElementById(pre+'aiSummary').onclick=async function(){
+    const btn=this, b=blocks();
+    if(!b.length){ alert('还没有学员记录可汇总。'); return; }
+    if(!cloudReady||!model){ alert('智能服务未就绪。已可复制提示词走降级路径。'); return; }
+    btn.disabled=true; btn.textContent='正在汇总…'; if(status) status.textContent='正在汇总多名学员记录…';
+    let text='';
+    try{
+      const opt={model:model.id,messages:[{role:'system',content:aggregatePrompt(courseName,b)},{role:'user',content:b.join('\n\n---\n\n')}],stream:true,max_tokens:1800};
+      for await(const chunk of cloud.llm.chat.completions.create(opt)){
+        const d=chunk.choices&&chunk.choices[0]&&chunk.choices[0].delta;
+        if(d&&d.content) text+=d.content;
+      }
+      if(!text) throw new Error('EMPTY');
+      [['画像','profile'],['发现','findings'],['定制建议','implications'],['分歧与共识','divergence'],['原话','quotes']].forEach(([n,k])=>{
+        document.getElementById(pre+k).value=pickPart(text,n)||'（记录不足）';
+      });
+      if(status) status.textContent='智能服务已就绪 · 汇总已生成';
+    }catch(e){
+      if(status) status.textContent='汇总失败，可用降级按钮';
+      alert('自动汇总失败。请点「复制给 AI（降级）」手动生成。');
+    }finally{
+      btn.disabled=false; btn.textContent='AI 汇总';
+    }
+  };
+  document.getElementById(pre+'download').onclick=function(){
+    const data=read(), n=blocks().length;
+    if(!currentPid(courseKey)){ alert('请先打开或建立客户 / 项目'); return; }
+    if(!n){ alert('还没有学员记录可导出。'); return; }
+    const project=currentName(courseKey);
+    saveDocx(makeSummaryDocx(courseName,data,n,project),safeName(project+'_'+courseName+'_学员访谈精炼总结')+'.docx');
+  };
+}
+
+(function init(){
+  initProjects();
+  [['M','MENTA'],['MY','玛雅足球'],['HX','希望行军'],['QJ','七创奇迹']].forEach(c=>{
+    [1,2,3].forEach(r=>bindRespondent(c[0],c[1],'学员',r));
+    ['高层','HR'].forEach(l=>bindRespondent(c[0],c[1],l,1));
+    bindAggregate(c[0],c[1]);
+    renderProjects(c[0]);
+    renderLevels(c[0]);
+    resetLower(c[0]);
+    document.getElementById(c[0]+'_addProject').onclick=()=>addProject(c[0]);
+  });
+})();
+(function validateTemplate(){
+  [['M',10,8],['MY',10,8],['HX',8,6],['QJ',8,6]].forEach(([key,n,q])=>{
+    const pane=document.querySelector('.course-pane[data-key="'+key+'"]');
+    console.assert(pane.querySelectorAll('.resp-pane').length===6,key+' 应有 3 学员 + 1 汇总 + 高层 + HR');
+    console.assert(pane.querySelectorAll('.level-group').length===3,key+' 应有 学员 / 高层 / HR 三个层级');
+    console.assert(pane.querySelectorAll('.stage').length===3,key+' 应有 项目 / 层级 / 访谈对象 三级折叠');
+    console.assert(pane.querySelector('.course-intro p').textContent.length<=120,key+' 课程介绍超过 120 字');
+    const proto=pane.querySelector('.resp-pane[data-level="学员"][data-resp="1"]');
+    console.assert(proto.querySelectorAll('[data-section-id]').length===n,key+' 学员模块数异常');
+    console.assert(proto.querySelectorAll('.key-q').length===q,key+' 学员每个主题应有且仅有一个重点问题');
+    ['高层','HR'].forEach(l=>{
+      const rp=pane.querySelector('[data-level-group="'+l+'"] .resp-pane');
+      console.assert(rp&&rp.querySelectorAll('[data-section-id]').length===8,key+' '+l+' 应有信息+6题+总结');
+      console.assert(rp&&rp.querySelectorAll('.key-q').length===6,key+' '+l+' 应有 6 个重点问题');
+    });
+  });
+})();
+</script>
+</body>
+</html>
