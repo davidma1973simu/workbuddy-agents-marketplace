@@ -78,6 +78,12 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.7; }
 .check-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 8px; }
 .check-item { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; padding: 8px 10px; background: var(--bg3); border-radius: 6px; color: var(--orange); }
 .check-item.pass { color: var(--green); }
+.portrait-line { font-size: 15px; color: var(--text); font-weight: 600; margin: 10px 0 4px; }
+.sample-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }
+.sample-btn { text-align: left; padding: 14px 16px; background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius-sm); transition: .2s; }
+.sample-btn:hover { border-color: var(--accent); }
+.sample-btn b { display: block; font-size: 14px; color: var(--text); margin-bottom: 4px; }
+.sample-btn span { display: block; font-size: 12px; color: var(--text2); line-height: 1.6; }
 
 /* 三类探索卡片 */
 .cat-tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
@@ -144,7 +150,7 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.7; }
   <div class="panel active" id="step-1">
     <div class="card">
       <div class="card-title">给出设计输入</div>
-      <div class="card-sub">AI 按《虚拟人设计规范 v1》产出一位聚焦「一个场景、一个挑战、最近一次具体事件」的虚拟人，并附带 JTBD 与 5 问验收；学员不填写人物设定</div>
+      <div class="card-sub">AI 按《虚拟人设计规范 v1》产出一位有姓名、年龄、身份、城市与最近一次具体事件的具体的人，并给出TA的具体 JTBD；不通过质量门禁就拒绝输出，绝不降级成万能人设。无 Key 时可直接载入下方内置具体样例。</div>
       <div class="row">
         <div><label>创新主题方向</label><input type="text" id="vh-topic" placeholder="例如：社区老年助餐服务" oninput="saveVHInput()"></div>
         <div><label>场景</label><input type="text" id="vh-scene" placeholder="例如：工作日中午到楼下助餐点取餐" oninput="saveVHInput()"></div>
@@ -218,7 +224,7 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.7; }
 <div class="modal" id="ai-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);align-items:center;justify-content:center;z-index:150">
   <div class="card" style="width:min(460px,92vw);margin:0">
     <div class="card-title">AI 设置</div>
-    <div class="card-sub">未配置时全部走本地模板引擎，并明确标注来源与证据置信度</div>
+    <div class="card-sub">无 Key 不会生成空泛模板；可一键复用本机 Persona Lab 已保存的 Key（仅复制到本应用独立存储）</div>
     <div style="margin-bottom:12px"><label>提供商</label>
       <select id="ai-provider" onchange="document.getElementById('ai-endpoint-row').style.display=this.value==='compatible'?'block':'none'">
         <option value="openai">OpenAI（gpt-4o / gpt-4o-mini）</option>
@@ -228,14 +234,18 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.7; }
     <div style="margin-bottom:12px"><label>API Key</label><input type="password" id="ai-apikey" placeholder="sk-..."></div>
     <div style="margin-bottom:12px"><label>模型名称</label><input type="text" id="ai-model" placeholder="gpt-4o-mini"></div>
     <div id="ai-endpoint-row" style="margin-bottom:12px;display:none"><label>API Endpoint</label><input type="text" id="ai-endpoint" placeholder="https://api.deepseek.com/v1/chat/completions"></div>
-    <div class="actions" style="justify-content:flex-end">
-      <button class="btn" onclick="closeAIConfig()">取消</button>
-      <button class="btn btn-primary" onclick="saveAIConfigUI()">保存配置</button>
+    <div class="actions" style="justify-content:space-between">
+      <button class="btn btn-sm" onclick="importPersonaLabAI()">从 Persona Lab 导入 Key</button>
+      <div class="actions" style="margin:0">
+        <button class="btn" onclick="closeAIConfig()">取消</button>
+        <button class="btn btn-primary" onclick="saveAIConfigUI()">保存配置</button>
+      </div>
     </div>
   </div>
 </div>
 <div class="toast-wrap" id="toast-wrap"></div>
 
+<script src="js/samples.js"></script>
 <script src="js/spec.js"></script>
 <script src="js/app.js"></script>
 </body>

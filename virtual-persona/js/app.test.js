@@ -1,43 +1,70 @@
 /**
  * 虚拟人设计舱 · 针对性测试（node js/app.test.js）
- * 覆盖规范 v1 模板解析、JTBD、5 问验收与 AI 非严格 JSON 兼容路径
+ * 覆盖规范 v1、内置具体样例、质量门禁、JTBD、三类探索卡片与 AI 非严格 JSON 兼容路径
  */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const S = require('./spec.js');
+const { VP_SAMPLES } = require('./samples.js');
 
 let passed = 0;
 function test(name, fn) { fn(); passed++; console.log('  ✓ ' + name); }
 console.log('虚拟人设计舱 · 规范与纯函数测试');
 
 // 1. 规范 v1 完整性
-test('规范 v1 包含 8 模块、全部核心字段与 5 问验收，模板不得缺项', () => {
+test('规范 v1 包含 8 模块、全部核心字段与 5 问验收，且明确要求具体姓名身份细节', () => {
   assert.strictEqual(S.VH_MODULES.length, 8);
   assert.ok(S.VH_SPEC_TEXT.includes('虚拟人设计规范 v1'));
   assert.ok(S.VH_SPEC_TEXT.includes('四张访谈卡') && S.VH_SPEC_TEXT.includes('事实 / 推断 / 待验证'));
   assert.ok(S.VH_SPEC_TEXT.includes('五问都能具体回答，才算合格虚拟人'));
+  assert.ok(S.VH_SPEC_TEXT.includes('具体姓名（年龄 · 职业/身份 · 城市）'));
   S.VH_MODULES.forEach(m => {
     if (m.id !== '7') m.fields.forEach(f => assert.ok(S.VH_SPEC_TEXT.includes(f), '规范缺少字段 ' + f));
   });
 });
 
-// 2. 本地降级生成完整 8 模块
-test('buildLocalVirtualHuman 按规范输出全部字段，标注置信度与待验证', () => {
-  const vh = S.buildLocalVirtualHuman({ topic: '社区老年助餐', scene: '工作日中午取餐', challenge: '怕被当成需要照顾的人' });
-  assert.strictEqual(vh.confidence, '低');
-  assert.ok(vh.fourCards.length === 10);
-  S.VH_MODULES.forEach(m => {
-    if (m.id === '7') return;
-    m.fields.forEach(f => assert.ok(vh.modules[m.id][f], '缺少字段 ' + m.id + '.' + f));
+// 2. 内置具体样例虚拟人：完整、具体、通过质量门禁
+test('3 位内置样例虚拟人均为具体的人，8 模块完整且通过 5 问与质量门禁', () => {
+  assert.strictEqual(VP_SAMPLES.length, 3);
+  VP_SAMPLES.forEach(vh => {
+    assert.ok(vh.portrait?.name && vh.portrait?.age && vh.portrait?.occupation && vh.portrait?.city, '缺少人物速写');
+    assert.ok(vh.portrait?.oneLine && vh.portrait?.voice && vh.portrait?.quote, '缺少口吻/原话');
+    assert.strictEqual(vh.fourCards.length, 10);
+    S.VH_MODULES.forEach(m => {
+      if (m.id === '7') return;
+      m.fields.forEach(f => assert.ok(vh.modules[m.id][f], '缺少字段 ' + m.id + '.' + f));
+    });
+    assert.ok(S.checkFiveQuestions(vh).every(c => c.pass));
+    assert.deepStrictEqual(S.checkVHQuality(vh), { pass: true, reasons: [] });
+    assert.ok(/上周|周[一二三四五六日天]|\d+/.test(vh.modules['1']['最近一次具体事件']), '事件缺具体细节');
   });
-  assert.ok(vh.modules['8']['推断'].includes('待验证') && vh.modules['8']['待验证'].includes('校验'));
-  assert.ok(S.checkFiveQuestions(vh).every(c => c.pass));
 });
 
-// 3. 规范 Markdown 模板解析（真实 AI 输出形态）
+// 3. 质量门禁拒绝万能人设与空话
+test('checkVHQuality 拒绝万能人设、待命名、占位空话与缺具体事件的输出', () => {
+  const generic = {
+    name: '待命名虚拟人（本地模板）',
+    confidence: '低',
+    fourCards: ['一句话'],
+    modules: {
+      '1': { '最近一次具体事件': '最近一次在现实场景中遇到了问题', '时间': '最近', '地点': '现场' },
+      '3': { '硬性要求': '具体阈值需按真实场景校准', '失败代价': '返工', '当前替代方案': '沿用熟悉的老办法' },
+      '4': { '关键观众': '直接看到这次处理结果的人', '希望被看成': '靠谱', '不想被看成': '不靠谱' },
+      '5': { '失控或被束缚的瞬间': '被迫接受安排', '想维持的身份': '「我能自己 handle」的身份', '做不好最不能接受': '被安排' }
+    }
+  };
+  const q = S.checkVHQuality(generic);
+  assert.strictEqual(q.pass, false);
+  assert.ok(q.reasons.some(r => r.includes('万能人设') || r.includes('空话')));
+  assert.ok(q.reasons.some(r => r.includes('具体姓名')));
+  assert.ok(q.reasons.some(r => r.includes('具体事件')));
+  assert.ok(!('buildLocalVirtualHuman' in S), '已删除万能人设本地模板');
+});
+
+// 4. 规范 Markdown 模板解析（真实 AI 输出形态）
 test('parseVirtualHuman 解析 Markdown 模板与 JSON 两种形态', () => {
-  const md = `**虚拟人ID/名称：** 周慧兰
+  const md = `**虚拟人ID/名称：** 周慧兰（68岁 · 退休小学语文教师 · 深圳福田）
 **证据置信度：** 中
 ### 1. 场景与挑战
 - 时间：周三中午
@@ -85,7 +112,7 @@ test('parseVirtualHuman 解析 Markdown 模板与 JSON 两种形态', () => {
 - 待验证：女儿的态度
 - 反例/冲突：无`;
   const vh = S.parseVirtualHuman(md);
-  assert.strictEqual(vh.name, '周慧兰');
+  assert.strictEqual(vh.name, '周慧兰（68岁 · 退休小学语文教师 · 深圳福田）');
   assert.strictEqual(vh.confidence, '中');
   assert.strictEqual(vh.modules['1']['最近一次具体事件'], '上周三排了八个人，她先问能不能只打半份');
   assert.strictEqual(vh.modules['3']['失败代价'], '被后面人催、回家凑合');
@@ -96,25 +123,26 @@ test('parseVirtualHuman 解析 Markdown 模板与 JSON 两种形态', () => {
   assert.strictEqual(S.parseVirtualHuman(json).name, '测试用户');
 });
 
-// 4. 5 问验收能识别不合格虚拟人
+// 5. 5 问验收能识别不合格虚拟人
 test('checkFiveQuestions 对空虚拟人不放行', () => {
   const checks = S.checkFiveQuestions({ modules: {} });
   assert.strictEqual(checks.length, 5);
   assert.ok(checks.every(c => !c.pass));
 });
 
-// 5. JTBD 三类任务
-test('buildJTBD 产出功能性 / 社会情感 / 个人情感与 Job Statement', () => {
-  const vh = S.buildLocalVirtualHuman({ topic: '社区助餐', scene: '助餐点', challenge: '怕被照顾' });
+// 6. JTBD 三类任务与具体 Job Statement
+test('buildJTBD 产出绑定到具体人物的 Job Statement 与三类任务', () => {
+  const vh = VP_SAMPLES[0];
   const j = S.buildJTBD(vh);
-  assert.ok(j.statement.includes('社区助餐') || j.statement.includes('助餐点'));
+  assert.ok(j.statement.startsWith('作为周慧兰'), 'Job Statement 未绑定具体人物');
+  assert.ok(j.statement.includes('上周三中午 11:40'));
   assert.ok(j.functional.failureCost && j.functional.workaround && j.functional.hardRequirements);
   assert.ok(j.social.audience && j.social.wantToBeSeenAs && j.social.dontWantToBeSeenAs);
   assert.ok(j.emotional.identity && j.emotional.unacceptable && j.emotional.lossOfControl);
   assert.ok(j.constraints.switchCondition);
 });
 
-// 6. AI 解析兼容路径
+// 7. AI 解析兼容路径
 test('AI 回答与 Persona 解析兼容 JSON / 围栏 / 编号分行 / Markdown 分节', () => {
   const arr = ['回答一', '回答二'];
   assert.deepStrictEqual(S.parseAIAnswerList(JSON.stringify(arr), 2), arr);
@@ -124,35 +152,35 @@ test('AI 回答与 Persona 解析兼容 JSON / 围栏 / 编号分行 / Markdown 
   assert.strictEqual(S.parseAIPersona('## 姓名\n周慧兰\n\n## 金句 Quote\n我自己能行').name, '周慧兰');
 });
 
-// 7. 探索卡片与本地 Persona 汇总
-test('三类探索卡片各 6 张含示例；本地引擎与 Markdown 导出可用', () => {
+// 8. 探索卡片与本地 Persona 汇总
+test('三类探索卡片各 6 张含示例；样例虚拟人的回答与 Markdown 导出可用', () => {
   assert.deepStrictEqual(Object.keys(S.EXPLORE_CARDS), ['interview', 'observe', 'experience']);
   Object.values(S.EXPLORE_CARDS).forEach(cat => {
     assert.strictEqual(cat.cards.length, 6);
     assert.ok(cat.cards[0].exampleA);
   });
-  const vh = S.buildLocalVirtualHuman({ topic: '社区助餐', scene: '助餐点', challenge: '怕被照顾' });
-  const a = S.buildLocalAnswer(S.EXPLORE_CARDS.interview.cards[0], vh, { topic: '社区助餐' });
+  const vh = VP_SAMPLES[0];
+  const a = S.buildLocalAnswer(S.EXPLORE_CARDS.interview.cards[0], vh, { topic: vh.topic });
   assert.ok(a.includes('Show me') && !a.includes('undefined'));
   const answers = {
     interview: S.EXPLORE_CARDS.interview.cards.map((c, i) => ({ card: c, answer: '访谈' + i })),
     observe: S.EXPLORE_CARDS.observe.cards.map((c, i) => ({ card: c, answer: '观察' + i })),
     experience: S.EXPLORE_CARDS.experience.cards.map((c, i) => ({ card: c, answer: '体验' + i }))
   };
-  const p = S.buildLocalPersona(vh, { topic: '社区助餐' }, answers);
+  const p = S.buildLocalPersona(vh, { topic: vh.topic }, answers);
   S.PERSONA_SECTIONS.forEach(s => assert.ok(p[s.key], 'Persona 缺少 ' + s.key));
   assert.ok(S.personaToMarkdown(p).includes('## 所思所想'));
   assert.ok(S.virtualHumanToMarkdown(vh).includes('### 8. 证据标注'));
 });
 
-// 8. HTML ↔ JS DOM 契约 + 与 Persona Lab 独立性
-test('index.html 覆盖 app.js 引用的全部 id，且不依赖 Persona Lab', () => {
+// 9. HTML ↔ JS DOM 契约 + 与 Persona Lab 独立性
+test('index.html 覆盖 app.js 引用的全部 id，且不依赖 Persona Lab 文件', () => {
   const dir = __dirname;
   const html = fs.readFileSync(path.join(dir, '..', 'index.html'), 'utf8');
   const js = fs.readFileSync(path.join(dir, 'app.js'), 'utf8');
   const ids = [...new Set([...js.matchAll(/getElementById\(['"]([^'"]+)['"]\)/g)].map(m => m[1]))];
   ids.forEach(id => assert.ok(html.includes(`id="${id}"`), 'HTML 缺少 id=' + id));
-  assert.ok(!html.includes('persona-lab') && !js.includes('persona-lab'), '不应引用 Persona Lab');
+  assert.ok(!html.includes('persona-lab') && !js.includes('persona-lab'), '不应引用 Persona Lab 文件/页面');
 });
 
 console.log(`全部 ${passed} 项断言通过`);

@@ -103,16 +103,6 @@ function saveVHInput() {
   saveState();
 }
 
-/** 统计规范核心字段填充数，用于判断 AI 输出是否完整 */
-function countVHFields(vh) {
-  let n = 0;
-  VH_MODULES.forEach(mod => {
-    if (mod.id === '7') n += (vh.fourCards || []).length;
-    else mod.fields.forEach(f => { if (vh.modules?.[mod.id]?.[f]) n++; });
-  });
-  return n;
-}
-
 async function generateVirtualHuman() {
   saveVHInput();
   const inp = state.vhInput;
@@ -120,84 +110,152 @@ async function generateVirtualHuman() {
     toast('请至少填写：创新主题方向、场景、挑战/问题', 'error');
     return;
   }
+  const cfg = getVPAIConfig();
+  if (!cfg.enabled || !cfg.apiKey) {
+    renderVHFailure(['未配置 AI Key：本应用不会凭空编造「万能人设」。请点右上角「AI 设置」配置 Key，或先载入下方内置的具体样例虚拟人。']);
+    toast('未配置 AI Key，不会生成空泛模板', 'error');
+    return;
+  }
   const out = document.getElementById('vh-output');
-  out.innerHTML = '<div class="card muted">正在按《虚拟人设计规范 v1》设计虚拟人、四卡预演与 JTBD…</div>';
+  out.innerHTML = '<div class="card muted">正在按《虚拟人设计规范 v1》设计一位具体的人，并产出TA的具体 JTBD…</div>';
 
-  let vh = null, source = 'local';
   try {
     const text = await callAI(
-      VH_SPEC_TEXT + '\n\n【输出要求】严格使用规范第二节的输出模板，不得增删核心字段；每个字段 1–3 句具体口语化描述；只聚焦一个具体场景、一个具体挑战、最近一次具体事件；标注证据类型与置信度；不要输出模板外的解释文字。',
-      `[创新主题方向]：${inp.topic}\n[场景]：${inp.scene}\n[挑战/问题]：${inp.challenge}\n[画像素材]：${inp.material || '无，请标注为待验证，置信度低'}\n\n请输出完整的虚拟人规范模板。`,
-      3200
+      VH_SPEC_TEXT + '\n\n【输出要求】严格使用规范第二节的输出模板，不得增删核心字段；名称行必须写明「具体姓名（年龄 · 职业/身份 · 城市）」；每个字段 1–3 句具体口语化描述并带可核对细节；只聚焦一个具体场景、一个具体挑战、最近一次具体事件；标注证据类型与置信度；不要输出模板外的解释文字。',
+      `[创新主题方向]：${inp.topic}\n[场景]：${inp.scene}\n[挑战/问题]：${inp.challenge}\n[画像素材]：${inp.material || '无，请标注事实为无、推断与待验证，并降低置信度；但仍必须设计出一个具体姓名/年龄/身份/城市、有具体时间与动作的人，不得写成万能人设'}\n\n请输出完整的虚拟人规范模板。`,
+      3600
     );
-    const parsed = parseVirtualHuman(text);
-    if (parsed && countVHFields(parsed) >= 25 && checkFiveQuestions(parsed).every(x => x.pass)) {
-      vh = parsed;
-      source = 'ai';
-    } else {
-      throw new Error('AI 输出未通过规范模板或 5 问验收');
+    const vh = parseVirtualHuman(text);
+    const quality = checkVHQuality(vh);
+    if (!quality.pass) {
+      renderVHFailure(quality.reasons, 'AI 输出未通过质量门禁，已拒绝采用（不降级成万能人设）');
+      return;
     }
+    vh.source = 'ai';
+    state.virtualHuman = vh;
+    state.vhSource = 'ai';
+    state.answers = {};       // 换了虚拟人，旧探索回答作废
+    state.finalPersona = null;
+    saveState();
+    renderVH();
+    toast('具体虚拟人 + JTBD 已生成，5 问与质量门禁通过');
   } catch (e) {
-    vh = buildLocalVirtualHuman(inp);
-    source = 'local';
-    console.warn('[虚拟人设计舱] AI 生成失败或验收未过，回落本地模板：', e.message);
+    renderVHFailure([`AI 调用失败：${e.message}`], '生成失败，已拒绝用空泛模板顶替');
   }
-  vh.source = source;
-  state.virtualHuman = vh;
-  state.vhSource = source;
-  state.answers = {};       // 换了虚拟人，旧探索回答作废
+}
+
+/** 质量不达标时明确报错，不静默降级成万能人设 */
+function renderVHFailure(reasons, title = '无法生成合格虚拟人') {
+  const out = document.getElementById('vh-output');
+  document.getElementById('vh-next-wrap').hidden = true;
+  out.innerHTML = `
+    <div class="card">
+      <div class="card-title">${escapeHtml(title)}</div>
+      <div class="card-sub">规范 v1 禁止万能人设与空话；下面是未通过的具体原因</div>
+      <div class="check-list" style="margin:12px 0">
+        ${reasons.map(r => `<div class="check-item"><span>!</span><span>${escapeHtml(r)}</span></div>`).join('')}
+      </div>
+      <div class="actions" style="justify-content:flex-start">
+        <button class="btn btn-sm btn-primary" onclick="openAIConfig()">配置 / 导入 AI Key</button>
+        <button class="btn btn-sm" onclick="generateVirtualHuman()">重试生成</button>
+      </div>
+    </div>
+    ${renderSamplePicker()}`;
+}
+
+/** 内置具体样例虚拟人：无 Key 时可直接开练，也是 AI 生成的质量标杆 */
+function renderSamplePicker() {
+  const list = (typeof VP_SAMPLES !== 'undefined' ? VP_SAMPLES : []);
+  if (!list.length) return '';
+  return `<div class="card" style="margin-top:16px">
+    <div class="card-title">或载入内置的具体虚拟人（教学样例）</div>
+    <div class="card-sub">每位都有具体姓名、年龄、身份、最近一次事件与对应的具体 JTBD；标注为教学样例，非真实用户</div>
+    <div class="sample-list">
+      ${list.map(s => `<button class="sample-btn" onclick="loadSample('${s.id}')">
+        <b>${escapeHtml(s.label)}</b><span>${escapeHtml(s.portrait.oneLine)}</span>
+      </button>`).join('')}
+    </div>
+  </div>`;
+}
+
+function loadSample(id) {
+  const s = (typeof VP_SAMPLES !== 'undefined' ? VP_SAMPLES : []).find(x => x.id === id);
+  if (!s) return;
+  state.vhInput = { topic: s.topic, scene: s.scene, challenge: s.challenge, material: '' };
+  state.virtualHuman = JSON.parse(JSON.stringify(s));
+  state.vhSource = 'sample';
+  state.answers = {};
   state.finalPersona = null;
+  ['vh-topic', 'vh-scene', 'vh-challenge', 'vh-material'].forEach((elId, i) => {
+    const el = document.getElementById(elId);
+    if (el) el.value = [s.topic, s.scene, s.challenge, ''][i];
+  });
   saveState();
   renderVH();
-  toast(source === 'ai' ? '虚拟人 + JTBD 已生成，5 问验收通过' : '已用本地模板生成虚拟人（标注待验证），配 AI 可深化', source === 'local' ? 'error' : '');
+  toast('已载入具体样例虚拟人，学员可直接用三类卡片探索');
+}
+
+/** 从本人浏览器里的 Persona Lab 配置一键复制 Key（仅复制一次到本应用独立存储） */
+function importPersonaLabAI() {
+  let cfg = null;
+  try { cfg = JSON.parse(localStorage.getItem('persona_lab_ai_config_v1') || 'null'); } catch (_) {}
+  if (!cfg || !cfg.apiKey) {
+    toast('未检测到 Persona Lab 的 AI 配置，请手动填写 Key', 'error');
+    return;
+  }
+  const c = {
+    enabled: true,
+    provider: cfg.provider || 'openai',
+    apiKey: cfg.apiKey,
+    model: cfg.model || 'gpt-4o-mini',
+    endpoint: cfg.endpoint || ''
+  };
+  localStorage.setItem(VP_AI_KEY, JSON.stringify(c));
+  document.getElementById('ai-provider').value = c.provider;
+  document.getElementById('ai-apikey').value = c.apiKey;
+  document.getElementById('ai-model').value = c.model;
+  document.getElementById('ai-endpoint').value = c.endpoint;
+  document.getElementById('ai-endpoint-row').style.display = c.provider === 'compatible' ? 'block' : 'none';
+  toast('已导入 AI 配置，可生成自定义虚拟人');
 }
 
 function renderVH() {
   const vh = state.virtualHuman;
   const out = document.getElementById('vh-output');
-  if (!vh) { out.innerHTML = ''; document.getElementById('vh-next-wrap').hidden = true; return; }
+  if (!vh) { out.innerHTML = renderSamplePicker(); document.getElementById('vh-next-wrap').hidden = true; return; }
   const conf = vh.confidence || '待验证';
   const badgeClass = conf === '高' ? 'high' : conf === '中' ? 'mid' : 'low';
   const checks = checkFiveQuestions(vh);
   const jtbd = buildJTBD(vh);
+  const p = vh.portrait || {};
 
   const fieldHtml = (id, f) => `<div class="vh-field"><b>${escapeHtml(f)}</b><span>${escapeHtml(vh.modules?.[id]?.[f] || '（待补充）')}</span></div>`;
 
   out.innerHTML = `
     <div class="card">
       <div class="vh-head">
-        <div class="vh-name">${escapeHtml(vh.name || '未命名虚拟人')}</div>
+        <div class="vh-name">${escapeHtml(p.name || vh.name || '未命名虚拟人')}</div>
         <span class="badge ${badgeClass}">证据置信度：${escapeHtml(conf)}</span>
-        <span class="badge">${vh.source === 'ai' ? 'AI 生成 · 5 问通过' : '本地模板 · 证据待验证'}</span>
+        <span class="badge">${vh.source === 'sample' ? '教学样例 · 非真实用户' : vh.source === 'ai' ? 'AI 生成 · 质量门禁通过' : '自定义'}</span>
       </div>
-      <div class="muted">严格按《虚拟人设计规范 v1》8 模块输出，核心字段不增删；一个虚拟人只聚焦一个场景、一个挑战、最近一次具体事件。</div>
+      <div class="portrait-line">${escapeHtml(p.oneLine || '')}</div>
+      <div class="vh-grid" style="margin-top:12px">
+        <div class="vh-field"><b>年龄</b><span>${escapeHtml(p.age || '—')}</span></div>
+        <div class="vh-field"><b>身份 / 职业</b><span>${escapeHtml(p.occupation || '—')}</span></div>
+        <div class="vh-field"><b>城市 / 住所</b><span>${escapeHtml(p.city || '—')}</span></div>
+        <div class="vh-field"><b>说话口吻</b><span>${escapeHtml(p.voice || '—')}</span></div>
+        <div class="vh-field"><b>典型原话</b><span>${escapeHtml(p.quote || '—')}</span></div>
+      </div>
       <div class="actions" style="margin-top:12px">
         <button class="btn btn-sm" onclick="exportVH()">导出虚拟人 .md</button>
-        <button class="btn btn-sm" onclick="exportJTBD()">导出 JTBD .md</button>
-      </div>
-    </div>
-
-    <div class="vh-grid">
-      ${VH_MODULES.filter(m => m.id !== '7').map(mod => `
-        <div class="vh-block"><h4>${mod.id}. ${escapeHtml(mod.title)}</h4>
-          ${mod.fields.map(f => fieldHtml(mod.id, f)).join('')}
-        </div>`).join('')}
-      <div class="vh-block"><h4>7. 四卡问答预演（第一人称）</h4>
-        ${(vh.fourCards || []).length ? vh.fourCards.map(l => `<div class="vh-field"><span>· ${escapeHtml(l)}</span></div>`).join('') : '<div class="muted">（待补充）</div>'}
+        <button class="btn btn-sm btn-primary" onclick="exportJTBD()">导出 JTBD .md</button>
+        <button class="btn btn-sm" onclick="clearVirtualHuman()">换一位虚拟人</button>
       </div>
     </div>
 
     <div class="card" style="margin-top:16px">
-      <div class="card-title">规范验收 · 五问核对</div>
-      <div class="card-sub">五问都能具体回答，才算合格虚拟人</div>
-      <div class="check-list">
-        ${checks.map(c => `<div class="check-item ${c.pass ? 'pass' : ''}"><span>${c.pass ? '✓' : '○'}</span><span>${escapeHtml(c.q)}</span></div>`).join('')}
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-title">JTBD · 待完成任务</div>
-      <div class="card-sub">从功能性 / 社会情感 / 个人情感三类任务提炼，全部来自上方虚拟人字段，不另编事实</div>
+      <div class="card-title">具体 JTBD · ${escapeHtml(p.name || vh.name || '')}</div>
+      <div class="card-sub">围绕上面这一位具体的人、最近一次具体事件提炼，不是抽象用户群的任务清单</div>
       <div class="card" style="background:var(--bg3);padding:14px 16px;margin-bottom:14px">
         <b style="font-size:13px">Job Statement</b>
         <div style="font-size:13px;color:var(--text);margin-top:4px">${escapeHtml(jtbd.statement)}</div>
@@ -220,8 +278,37 @@ function renderVH() {
             .filter(([,v]) => v).map(([k,v]) => `<div class="jtbd-field"><b>${k}：</b>${escapeHtml(v)}</div>`).join('')}
         </div>
       </div>
-    </div>`;
+    </div>
+
+    <div class="vh-grid" style="margin-top:16px">
+      ${VH_MODULES.filter(m => m.id !== '7').map(mod => `
+        <div class="vh-block"><h4>${mod.id}. ${escapeHtml(mod.title)}</h4>
+          ${mod.fields.map(f => fieldHtml(mod.id, f)).join('')}
+        </div>`).join('')}
+      <div class="vh-block"><h4>7. 四卡问答预演（第一人称）</h4>
+        ${(vh.fourCards || []).length ? vh.fourCards.map(l => `<div class="vh-field"><span>· ${escapeHtml(l)}</span></div>`).join('') : '<div class="muted">（待补充）</div>'}
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="card-title">规范验收 · 五问核对</div>
+      <div class="card-sub">五问都能具体回答，才算合格虚拟人</div>
+      <div class="check-list">
+        ${checks.map(c => `<div class="check-item ${c.pass ? 'pass' : ''}"><span>${c.pass ? '✓' : '○'}</span><span>${escapeHtml(c.q)}</span></div>`).join('')}
+      </div>
+    </div>
+
+    ${renderSamplePicker()}`;
   document.getElementById('vh-next-wrap').hidden = false;
+}
+function clearVirtualHuman() {
+  state.virtualHuman = null;
+  state.vhSource = '';
+  state.answers = {};
+  state.finalPersona = null;
+  saveState();
+  renderVH();
+  toast('已清除当前虚拟人，可载入样例或重新生成');
 }
 
 function downloadText(filename, text) {

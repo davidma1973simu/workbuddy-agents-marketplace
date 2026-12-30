@@ -23,9 +23,10 @@ const VH_SPEC_TEXT = `# 虚拟人设计规范 v1（给 AI agent）
 6. 标注证据类型：事实 / 推断 / 待验证，并给出置信度：高/中/低。
 7. 输出必须使用下方模板，不得增删核心字段。
 8. 禁止：万能人设、多个场景混写、只写“希望更好/被尊重”等空话、把推断当事实。
+9. 必须是一个能叫得出名字的具体的人：名称行写明「姓名（年龄 · 职业/身份 · 城市）」；时间、地点、最近一次具体事件、硬性要求、失败代价、当前替代方案、关键观众都要带可核对的具体细节（日期/星期、钟点、金额、尺寸、物品、具体人物），禁止「最近一次」「相关人员」「待校准」等占位语。
 
 ## 二、虚拟人输出模板
-**虚拟人ID/名称：**
+**虚拟人ID/名称：** 具体姓名（年龄 · 职业/身份 · 城市）
 **证据置信度：** 高/中/低
 ### 1. 场景与挑战
 - 时间：
@@ -344,10 +345,13 @@ function virtualHumanToMarkdown(vh) {
 function buildJTBD(vh) {
   const m = vh?.modules || {};
   const g = (id, f) => m?.[id]?.[f] || '';
+  const who = vh?.portrait?.name || (vh?.name || '').replace(/（.*?）/g, '').trim() || '这位用户';
+  const meaning = (g('5','这件事对个人意味着') || g('2','完成标准') || '达成想要的结果')
+    .replace(/^(还能不能|能不能|是否)/, '能').replace(/[。；]+$/, '');
   const statement = [
-    `当${[g('1','时间'), g('1','地点')].filter(Boolean).join('、') || '遇到该场景'}，${g('1','触发事件') || '触发任务'}时，`,
+    `作为${who}，当${[g('1','时间'), g('1','地点')].filter(Boolean).join('、') || '遇到该场景'}，${g('1','触发事件') || '触发任务'}时，`,
     `我想${g('2','当时最想达成') || '完成当下这件事'}，`,
-    `以便${g('5','这件事对个人意味着') || g('2','完成标准') || '达成想要的结果'}。`
+    `以便${meaning}。`
   ].join('');
   return {
     statement,
@@ -386,84 +390,32 @@ function checkFiveQuestions(vh) {
   ];
 }
 
-/** 本地降级引擎：按规范 v1 生成完整 8 模块虚拟人（无素材时标注推断/待验证，不把推断当事实） */
-function buildLocalVirtualHuman(input) {
-  const topic = (input?.topic || '').trim() || '未命名主题';
-  const scene = (input?.scene || '').trim() || '与该主题直接相关的一次具体场景';
-  const challenge = (input?.challenge || '').trim() || '在该场景下推进不顺，且没有顺手的替代做法';
-  const material = (input?.material || '').trim();
-  const hasMaterial = Boolean(material);
-  const ev = hasMaterial ? '推断（基于画像素材）' : '待验证（无画像素材，需真实用户校验）';
-  const m = {
-    '1': {
-      '时间': `最近一次处理「${topic}」的工作日${hasMaterial ? '' : '（具体日期待验证）'}`,
-      '地点': scene,
-      '主题': topic,
-      '触发事件': `遇到「${challenge}」时，必须当场决定是否继续推进`,
-      '挑战/问题': challenge,
-      '最近一次具体事件': `最近一次在${scene}里，因为「${challenge}」，他先停了一下、重新确认了一遍要求，再按原来的办法继续处理。`
-    },
-    '2': {
-      '当时最想达成': `把这件事稳妥办完，不给自己和别人添额外麻烦`,
-      '行动链': `先确认眼前的要求和谁会看到 → 再尝试按现有办法推进 → 最后在卡住处做一个折中处理`,
-      '最卡的一步': `要开口确认或换做法的那一步：怕问得外行、也怕被推着接受不合适的安排`,
-      '完成标准': `事情办妥，且没有留下需要后续反复解释的尾巴`,
-      '结果': `勉强按原办法完成，但心里知道这不是最顺的路径`
-    },
-    '3': {
-      '硬性要求': `时间不能拖、交付要能用、沟通不能反复；具体阈值需按真实场景校准`,
-      '不能妥协项': `不越过自己认可的准确与体面底线`,
-      '失败代价': `返工或重新开口解释，还会被关键人记住「这次没处理好」`,
-      '当前替代方案': `沿用熟悉的老办法，或先请身边人帮忙兜一下`,
-      '替代方案哪里不够好': `费时、依赖他人，且每次都要重新解释背景，仍没解决「${challenge}」`
-    },
-    '4': {
-      '关键观众': `直接看到这次处理结果的人、以及会评价他是否「专业/靠得住」的人`,
-      '希望被看成': `能把事情办稳、不用别人替他操心的人`,
-      '不想被看成': `需要被特殊照顾、或遇事就往上推的人`,
-      '展示/汇报/隐藏行为': `对外只汇报结论和已办妥的部分，把反复确认和犹豫藏在背后`,
-      '最担心谁的评价': `最担心关键观众觉得他「连这点事都要人帮」`
-    },
-    '5': {
-      '这件事对个人意味着': `能不能继续按自己的节奏把事拿住，而不被处境推着走`,
-      '追求的情感价值': `可控、像自己、不给人添麻烦`,
-      '失控或被束缚的瞬间': `被迫接受一个没商量余地的安排、又不能当场说不的时候`,
-      '想维持的身份': `「我能自己 handle」的身份`,
-      '做不好最不能接受': `被当成需要被安排的对象，而不是能自己拿主意的人`
-    },
-    '6': {
-      '主要约束': `时间/权限/规则与他人配合度，具体约束待真实用户确认`,
-      '为什么选现在方案': `熟悉、可控、不用重新解释，短期风险最低`,
-      '放弃了什么': `放弃了更省事但需要先开口求助或改变习惯的可能`,
-      '什么条件会换方案': `有人把新做法讲清楚、允许先小范围试一次，且不会让他显得被动`
-    },
-    '8': {
-      '事实': hasMaterial ? `来自画像素材：${material.slice(0, 80)}` : '无（未提供可核验的真实素材）',
-      '推断': ev,
-      '待验证': '待真实用户校验：具体日期、硬性阈值、关键观众姓名、替代方案耗时、失败代价的真实后果',
-      '反例/冲突': '待真实访谈或观察验证；当前未发现可核验反例'
-    }
-  };
-  const fourCards = [
-    `我最近一次遇到「${challenge}」是在${scene}。`,
-    `我当时最想把这件事稳妥办完，不给自己和别人添麻烦。`,
-    `我先确认要求，再按现有办法推进，最后在卡住处做了个折中。`,
-    `我最卡在要开口确认或换做法的那一步。`,
-    `我最需要有人把步骤讲清楚、陪我走第一回，而不是替我决定。`,
-    `关键观众会评价我这件事办得靠不靠得住。`,
-    `我希望被看成能把事情办稳、不用别人操心的人。`,
-    `我不想被看成需要被特殊照顾、遇事就往上推的人。`,
-    `这件事对我个人意味着还能不能按自己的节奏把事拿住。`,
-    `我最不能接受被当成需要被安排的对象。`
-  ];
-  return {
-    name: '待命名虚拟人（本地模板）',
-    confidence: hasMaterial ? '中' : '低',
-    modules: m,
-    fourCards,
-    evidence: m['8'],
-    source: 'local'
-  };
+/**
+ * 质量门禁：拒绝「万能人设」与空话，只放行具体到可追问的虚拟人
+ * 规范 v1 明令禁止万能人设、多场景混写、空话与把推断当事实。
+ */
+const VH_BANNED_PHRASES = [
+  '待命名虚拟人', '本地模板', '具体日期待验证', '具体阈值需按真实场景校准',
+  '待真实用户确认', '直接看到这次处理结果的人', '不给自己和别人添额外麻烦',
+  '沿用熟悉的老办法', '可控、像自己、不给人添麻烦', '「我能自己 handle」'
+];
+function checkVHQuality(vh) {
+  const reasons = [];
+  const m = vh?.modules || {};
+  const g = (id, f) => String(m?.[id]?.[f] || '');
+  const five = checkFiveQuestions(vh);
+  five.filter(c => !c.pass).forEach(c => reasons.push('5 问未过：' + c.q));
+  const name = String(vh?.name || '');
+  if (!name || /待命名|未命名|本地模板|虚拟人\s*\d*$/.test(name)) reasons.push('缺少具体姓名与身份（不能是「待命名虚拟人」）');
+  if (VH_BANNED_PHRASES.some(p => JSON.stringify(vh).includes(p))) reasons.push('命中空话 / 万能人设措辞');
+  const event = g('1', '最近一次具体事件');
+  if (!/(?:\d+\s*(?:点|分|元|分钟|小时|岁|厘米|公里|人|天|周|个)|上周|昨天|前天|周[一二三四五六日天]|刚才)/.test(event)) {
+    reasons.push('「最近一次具体事件」缺少可核对的时间、数字或具体动作');
+  }
+  if (!g('3', '失败代价') || !g('3', '当前替代方案')) reasons.push('缺少失败代价或当前替代方案');
+  if (g('4', '关键观众').length < 6) reasons.push('「关键观众」过于笼统');
+  if ((vh?.fourCards || []).length < 10) reasons.push('四卡问答预演不足 10 句第一人称回答');
+  return { pass: reasons.length === 0, reasons };
 }
 
 /** 虚拟人回答学员探索卡片：优先使用规范 v1 已定义的场景、行动链、替代方案、观众与身份 */
@@ -493,7 +445,7 @@ function buildLocalAnswer(card, vh, input) {
   const probe = [card?.dim, card?.title, card?.q].filter(Boolean).join(' ');
 
   if (/V ·|最好|成功|理想状态|愿景/.test(probe)) {
-    return `最舒坦的一次是${event}：${goal}，最后${done}。Show me：我${chain}。Why：${meaning}，能保住「${identity}」比省事更要紧。`;
+    return `最舒坦的一次是${event}。当时我想${goal}，最后${done}。Show me：我${chain}。Why：${meaning}，能保住「${identity}」比省事更要紧。`;
   }
   if (/C ·|最想改变|最卡住|改变/.test(probe)) {
     return `最想改的是${stuck}。Show me：当时我${chain}，最后还是先按${alt}顶过去。Why：${altGap}；一想到${cost}，就不敢贸然换。`;
@@ -502,43 +454,46 @@ function buildLocalAnswer(card, vh, input) {
     return `有用的是${switchCond}，而不是替我拍板。Show me：把步骤讲清楚、让我自己走一遍就行。Why：${loss}的时候我最怕没得选。`;
   }
   if (/S ·|不想被|边界/.test(probe)) {
-    return `别直接替我决定，也别让我在${audience}面前显得「需要被安排」。Show me：我会先道谢，再按自己的方式处理。Why：${unacceptable}。`;
+    return `别让我在${audience}面前显得${notSeenAs}，也别替我决定。Show me：${g('4','展示/汇报/隐藏行为') || '我会先按自己的方式处理'}。Why：${unacceptable}。`;
   }
   if (/TA是谁|喜恶|个性|人口学/.test(probe)) {
-    return `我处在这个场景里：${g('1','地点') || topic}。${goal}；看重${value}，想维持「${identity}」。喜欢可控、能自己拿主意，厌恶${notSeenAs}那种处境。`;
+    const p = vh?.portrait || {};
+    return [p.name, p.age, p.occupation, p.city].filter(Boolean).join('，')
+      + `。${p.oneLine || meaning} 说话方式：${p.voice || '直接、具体'}，常挂在嘴边的是「${p.quote || '我自己拿主意'}」。`
+      + `在「${topic}」上想${goal}，看重${value}，不想被看成${notSeenAs}。`;
   }
   if (/口头|怎么说|用词/.test(probe)) {
-    return `我嘴上会说「我来弄就行、不用麻烦」，${done}之前不会主动提${stuck}。其实心里在盘算${cost}。`;
+    return `我说话${vh?.portrait?.voice || '直接、客气'}，常说的是「${vh?.portrait?.quote || '我自己能行'}」。${g('4','展示/汇报/隐藏行为') || done}之前不会主动提${stuck}，心里盘算的是${cost}。`;
   }
   if (/实际做|过去一周|真实动作/.test(probe)) {
     return `真做了的是：${chain}。${alt}我还在用，因为${constraint}；虽然${altGap}，但至少不显得被动。`;
   }
   if (/在意什么|忽略|关注点|反复确认/.test(probe)) {
-    return `我反复确认的是会不会踩到${constraint}、${fear}会怎么看；直接跳过的是那些看起来要我开口求助的选项。${done}才是我真正在意的。`;
+    return `我反复确认的是${done}、会不会踩到${constraint}，还有${fear}会怎么看；直接跳过的是那些看起来要我开口求助的选项。`;
   }
   if (/和谁一起|什么场合|社交/.test(probe)) {
-    return `${audience}在场时我会更谨慎，尽量把犹豫藏起来。最担心${fear}；想被看成${seenAs}，绝不想被看成${notSeenAs}。`;
+    return `${audience}在场时表现会明显不同：${g('4','展示/汇报/隐藏行为') || '尽量把犹豫藏起来'}。最担心${fear}；想被看成${seenAs}，绝不想被看成${notSeenAs}。`;
   }
   if (/物品|痕迹|环境线索/.test(probe)) {
-    return `手机里留着没点开的说明、便签上记着「下次再试」——那是${goal}留下的痕迹。没人看见，但那是我真实在意的。`;
+    return `${g('4','展示/汇报/隐藏行为') || g('2','结果') || event}——这些是我留下的痕迹。${g('1','地点') || topic}里真正暴露优先级的，是${done}。`;
   }
   if (/任务场景|问题挑战|所处环境|人员物品/.test(probe)) {
-    return `${g('1','时间') || '最近一次'}在${g('1','地点') || topic}，因为「${g('1','挑战/问题') || topic}」，我${chain}。卡在${stuck}；最在意的是${done}，当时感受是紧绷但还想自己拿住。`;
+    return `${g('1','时间') || '最近一次'}在${g('1','地点') || topic}，因为「${g('1','挑战/问题') || topic}」，我${chain}。卡在${stuck}；最在意的是${done}，当时感受是${loss}。`;
   }
   if (/第一分钟|进入瞬间|第一个念头/.test(probe)) {
-    return `刚进去第一个念头是「别出错、别被${audience}看出我没底」，下意识先${chain.split('→')[0] || '确认要求'}。`;
+    return `刚到${g('1','地点') || topic}时第一个念头是「${goal}」，下意识先${chain.split('→')[0] || '确认眼前的要求'}；最怕的是${loss}。`;
   }
   if (/障碍|卡在哪一步/.test(probe)) {
-    return `卡在${stuck}。我给自己的解释是「再确认一下」，其实怕的是${cost}，身体会先紧一下、话变少。`;
+    return `卡在${stuck}。我给自己的解释是「再确认一下」，其实怕的是${cost}，当时${g('4','展示/汇报/隐藏行为') || '话变少、先按原办法走'}。`;
   }
   if (/取舍|选择|两个选项/.test(probe)) {
     return `我选了${alt}，没选需要开口求助的那条。当时替我决定的是「${unacceptable}」和${constraint}。`;
   }
   if (/惊喜|新发现|出乎意料/.test(probe)) {
-    return `意外发现${switchCond}。当下我没立刻用，但记下来了；要是能先小范围试、不惊动${audience}，我会换。`;
+    return `意外发现${switchCond}。当下我没立刻用，但记下来了；${altGap}，所以只要不惊动${audience}，我会换。`;
   }
   if (/事后回看|结束后的回看|误解/.test(probe)) {
-    return `当时挺局促，事后说起来只一句「办完了」。最怕被${audience}误解成「不在乎」或「不行」，其实我只是想维持「${identity}」。`;
+    return `当时${g('2','结果') || event}；事后说起来只讲${done}。最怕被${audience}误解成${notSeenAs}，其实我只是想维持「${identity}」。`;
   }
   return `按${g('1','最近一次具体事件') || topic}来看，我${chain}，卡在${stuck}；${meaning}，最不能接受${unacceptable}。`;
 }
@@ -580,11 +535,11 @@ if (typeof window !== 'undefined') Object.assign(window, {
   VH_SPEC_TEXT, VH_MODULES, EXPLORE_CARDS, PERSONA_SECTIONS,
   stripCodeFence, parseAIAnswerList, parseAIPersona, parseVirtualHuman,
   personaToMarkdown, virtualHumanToMarkdown, buildJTBD, checkFiveQuestions,
-  buildLocalVirtualHuman, buildLocalAnswer, buildLocalPersona
+  checkVHQuality, VH_BANNED_PHRASES, buildLocalAnswer, buildLocalPersona
 });
 if (typeof module !== 'undefined' && module.exports) module.exports = {
   VH_SPEC_TEXT, VH_MODULES, EXPLORE_CARDS, PERSONA_SECTIONS,
   stripCodeFence, parseAIAnswerList, parseAIPersona, parseVirtualHuman,
   personaToMarkdown, virtualHumanToMarkdown, buildJTBD, checkFiveQuestions,
-  buildLocalVirtualHuman, buildLocalAnswer, buildLocalPersona
+  checkVHQuality, VH_BANNED_PHRASES, buildLocalAnswer, buildLocalPersona
 };
