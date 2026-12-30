@@ -3,9 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Persona Lab · 单人深访与标准画像</title>
+<title>虚拟人设计舱 · 设计规范 v1 + JTBD + 三类探索</title>
 <style>
-/* ── 视觉变量与现有 Persona Lab 保持一致 ── */
+/* ── 独立应用视觉变量 ── */
 :root {
   --bg: #0f1117; --bg2: #161b27; --bg3: #1e2535; --border: #2a3347;
   --text: #e2e8f0; --text2: #94a3b8; --text3: #64748b;
@@ -18,24 +18,16 @@ button { cursor: pointer; border: none; background: none; font-family: inherit; 
 input, textarea, select { font-family: inherit; }
 a { color: var(--accent2); text-decoration: none; }
 
-/* ── 顶部导航 ── */
-nav {
-  height: 58px; background: var(--bg2); border-bottom: 1px solid var(--border);
-  display: flex; align-items: center; padding: 0 22px; gap: 10px; position: sticky; top: 0; z-index: 50;
-}
-.nav-logo { font-size: 17px; font-weight: 700; color: var(--accent2); margin-right: 10px; }
-.nav-logo span { font-size: 13px; color: var(--text2); font-weight: 400; margin-left: 6px; }
+nav { height: 58px; background: var(--bg2); border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 22px; gap: 10px; position: sticky; top: 0; z-index: 50; }
+.nav-logo { font-size: 17px; font-weight: 800; color: var(--accent2); }
+.nav-logo span { font-size: 12px; color: var(--text3); font-weight: 400; margin-left: 8px; }
 .nav-spacer { flex: 1; }
 .nav-btn { padding: 7px 14px; background: var(--bg3); border: 1px solid var(--border); border-radius: 20px; font-size: 13px; color: var(--text2); transition: .2s; }
 .nav-btn:hover { color: var(--text); border-color: var(--accent); }
 
-/* ── 主体与步骤条 ── */
-.wrap { max-width: 1080px; margin: 0 auto; padding: 26px 24px 72px; }
-.stepper { display: flex; gap: 10px; margin-bottom: 26px; }
-.step {
-  flex: 1; padding: 12px 16px; background: var(--bg2); border: 1px solid var(--border);
-  border-radius: var(--radius-sm); display: flex; align-items: center; gap: 10px; color: var(--text3); cursor: pointer; transition: .2s;
-}
+.wrap { max-width: 1120px; margin: 0 auto; padding: 26px 24px 72px; }
+.stepper { display: flex; gap: 10px; margin-bottom: 24px; }
+.step { flex: 1; padding: 12px 16px; background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-sm); display: flex; align-items: center; gap: 10px; color: var(--text3); cursor: pointer; transition: .2s; }
 .step .num { width: 26px; height: 26px; border-radius: 50%; background: var(--bg3); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; flex-shrink: 0; }
 .step.active { border-color: var(--accent); color: var(--text); }
 .step.active .num { background: var(--accent); color: #fff; }
@@ -44,41 +36,50 @@ nav {
 .panel { display: none; }
 .panel.active { display: block; }
 
-/* ── 通用卡片 ── */
 .card { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 22px 24px; margin-bottom: 16px; }
 .card-title { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
 .card-sub { font-size: 12px; color: var(--text3); margin-bottom: 18px; }
 label { display: block; font-size: 12px; color: var(--text2); font-weight: 600; margin-bottom: 6px; }
-input[type=text], textarea, select {
-  width: 100%; padding: 10px 12px; background: var(--bg3); border: 1px solid var(--border);
-  border-radius: var(--radius-sm); color: var(--text); font-size: 13px; outline: none;
-}
+input[type=text], textarea, select { width: 100%; padding: 10px 12px; background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); font-size: 13px; outline: none; }
 input[type=text]:focus, textarea:focus, select:focus { border-color: var(--accent); }
-textarea { resize: vertical; min-height: 84px; line-height: 1.7; }
-.btn {
-  padding: 9px 18px; border-radius: var(--radius-sm); font-size: 13px; font-weight: 600;
-  background: var(--bg3); border: 1px solid var(--border); color: var(--text2); transition: .2s;
-}
+textarea { resize: vertical; min-height: 76px; line-height: 1.7; }
+.btn { padding: 9px 18px; border-radius: var(--radius-sm); font-size: 13px; font-weight: 600; background: var(--bg3); border: 1px solid var(--border); color: var(--text2); transition: .2s; }
 .btn:hover { color: var(--text); border-color: var(--accent); }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn-primary:hover { background: var(--accent2); color: #fff; }
 .btn-sm { padding: 5px 11px; font-size: 12px; }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 .row { display: flex; gap: 12px; flex-wrap: wrap; }
-.row > * { flex: 1; min-width: 180px; }
+.row > * { flex: 1; min-width: 200px; }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+.muted { color: var(--text3); font-size: 12px; }
 
-/* ── 候选用户卡 ── */
-.picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; max-height: 280px; overflow: auto; padding-right: 4px; }
-.pick-item { background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; cursor: pointer; transition: .2s; }
-.pick-item:hover { border-color: var(--accent); }
-.pick-item.selected { border-color: var(--accent); background: rgba(99,102,241,.12); }
-.pick-name { font-weight: 700; font-size: 14px; margin-bottom: 3px; }
-.pick-meta { font-size: 12px; color: var(--text3); }
-.selected-summary { margin-top: 14px; padding: 14px 16px; background: var(--bg3); border-left: 3px solid var(--accent); border-radius: var(--radius-sm); font-size: 13px; color: var(--text2); }
-.selected-summary strong { color: var(--text); }
+/* 虚拟人 / JTBD / 5 问验收 */
+.vh-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.vh-name { font-size: 22px; font-weight: 800; }
+.badge { font-size: 11px; padding: 3px 8px; border-radius: 4px; background: rgba(99,102,241,.16); color: var(--accent2); }
+.badge.high { background: rgba(16,185,129,.16); color: var(--green); }
+.badge.mid { background: rgba(245,158,11,.16); color: var(--orange); }
+.badge.low { background: rgba(239,68,68,.16); color: var(--red); }
+.vh-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 14px; }
+.vh-block { background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px 16px; }
+.vh-block h4 { font-size: 13px; color: var(--accent2); margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.vh-field { margin-bottom: 8px; font-size: 12px; }
+.vh-field b { color: var(--text2); font-weight: 600; }
+.vh-field span { color: var(--text); display: block; }
+.jtbd-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.jtbd-card { background: var(--bg3); border: 1px solid var(--border); border-top: 3px solid var(--accent); border-radius: var(--radius-sm); padding: 14px 16px; }
+.jtbd-card.functional { border-top-color: #10b981; }
+.jtbd-card.social { border-top-color: #f97316; }
+.jtbd-card.emotional { border-top-color: #ec4899; }
+.jtbd-card h4 { font-size: 13px; margin-bottom: 8px; }
+.jtbd-field { font-size: 12px; color: var(--text2); margin-bottom: 5px; }
+.jtbd-field b { color: var(--text); }
+.check-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 8px; }
+.check-item { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; padding: 8px 10px; background: var(--bg3); border-radius: 6px; color: var(--orange); }
+.check-item.pass { color: var(--green); }
 
-/* ── 三类探索 Tab ── */
+/* 三类探索卡片 */
 .cat-tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
 .cat-tab { padding: 10px 16px; background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 13px; font-weight: 600; color: var(--text2); display: flex; align-items: center; gap: 8px; }
 .cat-tab .dot { width: 8px; height: 8px; border-radius: 50%; }
@@ -89,10 +90,8 @@ textarea { resize: vertical; min-height: 84px; line-height: 1.7; }
 .cat-tab.active[data-cat="interview"] { border-color: #f43f5e; }
 .cat-tab.active[data-cat="observe"] { border-color: #f97316; }
 .cat-tab.active[data-cat="experience"] { border-color: #f59e0b; }
-.progress-bar { height: 5px; background: var(--bg3); border-radius: 4px; overflow: hidden; margin: 10px 0 18px; }
+.progress-bar { height: 5px; background: var(--bg3); border-radius: 4px; overflow: hidden; margin: 10px 0 8px; }
 .progress-fill { height: 100%; background: var(--green); width: 0%; transition: width .25s; }
-
-/* ── 问题卡片 ── */
 .qcard { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 12px; border-left: 3px solid var(--border); }
 .qcard[data-cat="interview"] { border-left-color: #f43f5e; }
 .qcard[data-cat="observe"] { border-left-color: #f97316; }
@@ -109,81 +108,58 @@ textarea { resize: vertical; min-height: 84px; line-height: 1.7; }
 .q-status { font-size: 11px; color: var(--text3); }
 .example-box { margin-top: 10px; padding: 10px 12px; background: rgba(245,158,11,.07); border: 1px dashed rgba(245,158,11,.35); border-radius: var(--radius-sm); font-size: 12px; color: var(--text2); }
 .example-box b { color: var(--orange); }
-.example-box .ex-q { margin-bottom: 4px; }
-.example-box .ex-a { color: var(--text); }
+.example-box .ex-a { color: var(--text); margin-top: 4px; }
 
-/* ── 画像输出 ── */
+/* Step 3 Persona */
 .persona-out { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 26px 28px; }
 .persona-hero { border-bottom: 1px solid var(--border); padding-bottom: 18px; margin-bottom: 20px; }
 .persona-name { font-size: 24px; font-weight: 800; }
 .persona-tag { display: inline-block; margin-top: 6px; font-size: 12px; padding: 3px 10px; border-radius: 20px; background: rgba(99,102,241,.16); color: var(--accent2); }
 .p-section { margin-bottom: 20px; }
 .p-section h3 { font-size: 14px; color: var(--accent2); margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
-.p-section p, .p-section li { font-size: 13px; color: var(--text2); white-space: pre-wrap; }
-.p-section ul { padding-left: 18px; }
+.p-section p { font-size: 13px; color: var(--text2); white-space: pre-wrap; }
 .p-quote { padding: 14px 18px; background: var(--bg3); border-left: 3px solid var(--accent); border-radius: var(--radius-sm); font-size: 15px; color: var(--text); font-style: italic; }
-.source-tag { font-size: 11px; padding: 3px 8px; border-radius: 4px; background: rgba(16,185,129,.14); color: var(--green); }
-.source-tag.local { background: rgba(245,158,11,.14); color: var(--orange); }
 .toast-wrap { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 200; display: flex; flex-direction: column; gap: 8px; }
 .toast { padding: 10px 18px; background: var(--bg3); border: 1px solid var(--border); border-radius: 8px; font-size: 13px; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
 .toast.error { border-color: var(--red); }
-.muted { color: var(--text3); font-size: 12px; }
+[hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <nav>
-  <div class="nav-logo">Persona Lab <span>单人深访与标准画像</span></div>
+  <div class="nav-logo">虚拟人设计舱 <span>Virtual Persona Studio · 设计规范 v1 + JTBD</span></div>
   <div class="nav-spacer"></div>
-  <button class="nav-btn" onclick="window.open('index.html','_blank')">← 返回虚拟人市场</button>
+  <button class="nav-btn" onclick="openSpec()">设计规范 v1</button>
   <button class="nav-btn" onclick="openAIConfig()">AI 设置</button>
 </nav>
 
 <div class="wrap">
-  <!-- 步骤条 -->
   <div class="stepper">
-    <div class="step active" data-step="1" onclick="goStep(1)"><span class="num">1</span><span>选定虚拟用户</span></div>
-    <div class="step" data-step="2" onclick="goStep(2)"><span class="num">2</span><span>三类卡片探索</span></div>
-    <div class="step" data-step="3" onclick="goStep(3)"><span class="num">3</span><span>汇总标准画像</span></div>
+    <div class="step active" data-step="1" onclick="goStep(1)"><span class="num">1</span><span>AI 设计虚拟人 + JTBD</span></div>
+    <div class="step" data-step="2" onclick="goStep(2)"><span class="num">2</span><span>学员用三类卡片探索</span></div>
+    <div class="step" data-step="3" onclick="goStep(3)"><span class="num">3</span><span>汇总标准 Persona</span></div>
   </div>
 
   <!-- STEP 1 -->
   <div class="panel active" id="step-1">
     <div class="card">
-      <div class="card-title">① 项目主题</div>
-      <div class="card-sub">深访围绕这个主题展开，虚拟用户的所有回答都会扣住它</div>
-      <input type="text" id="input-topic" placeholder="例如：社区老年助餐服务 / 新人入职引导 / 家庭新能源车决策" oninput="saveState()">
-    </div>
-
-    <div class="card">
-      <div class="card-title">② 选择一位具体用户</div>
-      <div class="card-sub">从 Persona Lab 已有角色库挑选；如果没有，可在下方直接填写基础描述</div>
-      <div class="picker" id="persona-picker"></div>
-      <div id="selected-summary" class="selected-summary" style="display:none"></div>
-    </div>
-
-    <div class="card">
-      <div class="card-title">③ 或手动填写基础描述</div>
-      <div class="card-sub">填写后会自动成为本次深访的虚拟用户，不会覆盖角色库</div>
+      <div class="card-title">给出设计输入</div>
+      <div class="card-sub">AI 按《虚拟人设计规范 v1》产出一位聚焦「一个场景、一个挑战、最近一次具体事件」的虚拟人，并附带 JTBD 与 5 问验收；学员不填写人物设定</div>
       <div class="row">
-        <div><label>姓名</label><input type="text" id="f-name" placeholder="例如：周慧兰" oninput="onManualEdit()"></div>
-        <div><label>年龄</label><input type="text" id="f-age" placeholder="例如：68岁" oninput="onManualEdit()"></div>
-        <div><label>职业 / 身份</label><input type="text" id="f-occupation" placeholder="例如：退休教师、独居老人" oninput="onManualEdit()"></div>
-        <div><label>城市</label><input type="text" id="f-city" placeholder="例如：深圳" oninput="onManualEdit()"></div>
+        <div><label>创新主题方向</label><input type="text" id="vh-topic" placeholder="例如：社区老年助餐服务" oninput="saveVHInput()"></div>
+        <div><label>场景</label><input type="text" id="vh-scene" placeholder="例如：工作日中午到楼下助餐点取餐" oninput="saveVHInput()"></div>
       </div>
-      <div style="margin-top:12px"><label>生活方式 / 基础背景</label><textarea id="f-lifestyle" placeholder="日常怎么过、常用什么、处在什么处境里" oninput="onManualEdit()"></textarea></div>
-      <div class="row" style="margin-top:12px">
-        <div><label>显性目标</label><textarea id="f-goal" placeholder="他/她明面上想达成什么" oninput="onManualEdit()"></textarea></div>
-        <div><label>隐性需求</label><textarea id="f-need" placeholder="没说出口但真正在意的" oninput="onManualEdit()"></textarea></div>
+      <div style="margin-top:12px"><label>挑战 / 问题</label><textarea id="vh-challenge" placeholder="例如：独居老人不愿使用助餐服务，怕被当成需要照顾的人、怕排队和麻烦别人" oninput="saveVHInput()"></textarea></div>
+      <div style="margin-top:12px"><label>画像素材（可选：已有角色、访谈纪要、观察片段、图片描述）</label><textarea id="vh-material" placeholder="有真实素材时粘贴在这里；没有也能生成，但置信度会标为低、证据标为待验证" oninput="saveVHInput()"></textarea></div>
+      <div class="actions" style="justify-content:flex-end">
+        <button class="btn btn-primary" onclick="generateVirtualHuman()">生成虚拟人 + JTBD</button>
       </div>
-      <div class="row" style="margin-top:12px">
-        <div><label>核心痛点</label><textarea id="f-pain" placeholder="最卡住的一件事" oninput="onManualEdit()"></textarea></div>
-        <div><label>性格 / 情绪状态</label><textarea id="f-personality" placeholder="脾气、说话方式、当下情绪" oninput="onManualEdit()"></textarea></div>
-      </div>
-      <div style="margin-top:12px"><label>一句话金句</label><input type="text" id="f-quote" placeholder="例如：别给我添麻烦，我自己能行" oninput="onManualEdit()"></div>
     </div>
 
-    <div class="actions" style="justify-content:flex-end">
-      <button class="btn btn-primary" onclick="goStep(2)">进入三类探索 →</button>
+    <div id="vh-output"></div>
+
+    <div class="actions" style="justify-content:flex-end" id="vh-next-wrap" hidden>
+      <button class="btn btn-primary" onclick="goStep(2)">学员进入三类卡片探索 →</button>
     </div>
   </div>
 
@@ -206,12 +182,11 @@ textarea { resize: vertical; min-height: 84px; line-height: 1.7; }
       <button class="cat-tab" data-cat="observe" onclick="switchCat('observe')"><span class="dot"></span>2 观察 · 所表所达</button>
       <button class="cat-tab" data-cat="experience" onclick="switchCat('experience')"><span class="dot"></span>3 体验 · 所思所想 × 所表所达</button>
     </div>
-
     <div id="cat-desc" class="muted" style="margin-bottom:12px"></div>
     <div id="cards-list"></div>
 
     <div class="actions" style="justify-content:space-between;margin-top:20px">
-      <button class="btn" onclick="goStep(1)">← 返回选用户</button>
+      <button class="btn" onclick="goStep(1)">← 返回虚拟人</button>
       <button class="btn btn-primary" onclick="goStep(3)">汇总生成标准 Persona →</button>
     </div>
   </div>
@@ -220,21 +195,30 @@ textarea { resize: vertical; min-height: 84px; line-height: 1.7; }
   <div class="panel" id="step-3">
     <div class="persona-out" id="persona-output"></div>
     <div class="actions" style="justify-content:space-between">
-      <button class="btn" onclick="goStep(2)">← 返回调整卡片</button>
+      <button class="btn" onclick="goStep(2)">← 返回调整探索回答</button>
       <div class="actions" style="margin:0">
         <button class="btn" onclick="copyPersona()">复制 Markdown</button>
         <button class="btn" onclick="downloadPersona()">下载 .md</button>
-        <button class="btn btn-primary" onclick="syncToEurekaDeep()">同步到 Eureka</button>
       </div>
     </div>
   </div>
 </div>
 
-<!-- AI 配置弹窗（复用 storage.js 的 AI_CONFIG_KEY） -->
-<div class="modal" id="ai-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);align-items:center;justify-content:center;z-index:150">
+<!-- 规范原文弹窗 -->
+<div class="modal" id="spec-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);align-items:center;justify-content:center;z-index:150">
+  <div class="card" style="width:min(760px,94vw);max-height:84vh;overflow:auto;margin:0">
+    <div class="card-title">《虚拟人设计规范 v1》</div>
+    <div class="card-sub">AI 生成虚拟人时严格遵循；不得增删核心字段</div>
+    <pre id="spec-text" style="white-space:pre-wrap;font-size:12px;color:var(--text2);line-height:1.8"></pre>
+    <div class="actions" style="justify-content:flex-end"><button class="btn" onclick="closeSpec()">关闭</button></div>
+  </div>
+</div>
+
+<!-- AI 设置（独立存储键） -->
+<div class="modal" id="ai-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);align-items:center;justify-content:center;z-index:150">
   <div class="card" style="width:min(460px,92vw);margin:0">
     <div class="card-title">AI 设置</div>
-    <div class="card-sub">未配置时所有回答走本地模拟引擎，并明确标注来源</div>
+    <div class="card-sub">未配置时全部走本地模板引擎，并明确标注来源与证据置信度</div>
     <div style="margin-bottom:12px"><label>提供商</label>
       <select id="ai-provider" onchange="document.getElementById('ai-endpoint-row').style.display=this.value==='compatible'?'block':'none'">
         <option value="openai">OpenAI（gpt-4o / gpt-4o-mini）</option>
@@ -252,7 +236,7 @@ textarea { resize: vertical; min-height: 84px; line-height: 1.7; }
 </div>
 <div class="toast-wrap" id="toast-wrap"></div>
 
-<script src="js/storage.js"></script>
-<script src="js/deep-persona.js"></script>
+<script src="js/spec.js"></script>
+<script src="js/app.js"></script>
 </body>
 </html>

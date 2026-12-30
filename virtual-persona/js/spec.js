@@ -1,0 +1,590 @@
+/**
+ * 虚拟人设计舱 · 规范与纯函数层
+ *
+ * 职责边界：
+ *  - AI 设计虚拟人（严格按《虚拟人设计规范 v1》8 模块 + JTBD）
+ *  - 学员用三类探索卡片（询问 VCS / 观察 / 体验）探索虚拟人
+ *  - AI 汇总探索结果 → 标准设计思维 Persona
+ * 本文件只放规范定义与纯函数，可直接在 Node 中测试；DOM 与 AI 调用在 app.js
+ */
+
+// ─────────────────────────────────────────────
+// 一、《虚拟人设计规范 v1》原文（AI 任务指令，严格照抄，不增删核心字段）
+// ─────────────────────────────────────────────
+const VH_SPEC_TEXT = `# 虚拟人设计规范 v1（给 AI agent）
+## 一、AI agent 任务指令（可直接复制）
+你是用户研究虚拟人设计师。请根据我提供的[创新主题方向]、[场景]、[挑战/问题]、[画像素材]，设计**一个**虚拟人。
+要求：
+1. 一个虚拟人只聚焦**一个具体场景、一个具体挑战、最近一次具体事件**。
+2. 不写完整人物传记，只写与该场景和挑战相关的信息。
+3. 虚拟人必须能用第一人称回答四张访谈卡：用户任务和行动、功能性任务和价值、社会情感任务和人设、个人情感任务和身份。
+4. 每个字段用 1–3 句具体口语化描述，不写抽象标签。
+5. 必须包含约束、替代方案、失败代价、关键观众、人设张力、个人情感冲突。
+6. 标注证据类型：事实 / 推断 / 待验证，并给出置信度：高/中/低。
+7. 输出必须使用下方模板，不得增删核心字段。
+8. 禁止：万能人设、多个场景混写、只写“希望更好/被尊重”等空话、把推断当事实。
+
+## 二、虚拟人输出模板
+**虚拟人ID/名称：**
+**证据置信度：** 高/中/低
+### 1. 场景与挑战
+- 时间：
+- 地点：
+- 主题：
+- 触发事件：
+- 挑战/问题：
+- 最近一次具体事件：
+### 2. 用户任务和行动
+- 当时最想达成：
+- 行动链：先……再……最后……
+- 最卡的一步：
+- 完成标准：
+- 结果：
+### 3. 功能性任务和价值
+- 硬性要求：时间/成本/准确/合规/交付/沟通
+- 不能妥协项：
+- 失败代价：
+- 当前替代方案：
+- 替代方案哪里不够好：
+### 4. 社会情感任务和人设
+- 关键观众：
+- 希望被看成：
+- 不想被看成：
+- 展示/汇报/隐藏行为：
+- 最担心谁的评价：
+### 5. 个人情感任务和身份
+- 这件事对个人意味着：
+- 追求的情感价值：自由/可控/安全/成就/被尊重/更像自己
+- 失控或被束缚的瞬间：
+- 想维持的身份：
+- 做不好最不能接受：
+### 6. 约束与权衡
+- 主要约束：时间/预算/权限/规则/他人不配合
+- 为什么选现在方案：
+- 放弃了什么：
+- 什么条件会换方案：
+### 7. 四卡问答预演
+用第一人称简短回答：
+- 我最近一次遇到[挑战]是……
+- 我当时最想达成……
+- 我先……再……最后……
+- 我最卡在……
+- 我最需要什么帮助……
+- 谁评价我……
+- 我希望被看成……
+- 我不想被看成……
+- 这件事对我个人意味着……
+- 我最不能接受……
+### 8. 证据标注
+- 事实：
+- 推断：
+- 待验证：
+- 反例/冲突：
+
+## 三、验收标准
+AI 生成的虚拟人必须通过以下 5 问：
+1. 能讲出最近一次具体事件吗？
+2. 能说出行动链和最卡的一步吗？
+3. 能说出硬性标准、失败代价和替代方案吗？
+4. 能说出关键观众、希望人设和不想被看成什么吗？
+5. 能说出个人情感冲突、身份和不能接受什么吗？
+**五问都能具体回答，才算合格虚拟人。**`;
+
+/** 8 模块与全部核心字段（渲染时不得增删） */
+const VH_MODULES = [
+  { id: '1', title: '场景与挑战', fields: ['时间', '地点', '主题', '触发事件', '挑战/问题', '最近一次具体事件'] },
+  { id: '2', title: '用户任务和行动', fields: ['当时最想达成', '行动链', '最卡的一步', '完成标准', '结果'] },
+  { id: '3', title: '功能性任务和价值', fields: ['硬性要求', '不能妥协项', '失败代价', '当前替代方案', '替代方案哪里不够好'] },
+  { id: '4', title: '社会情感任务和人设', fields: ['关键观众', '希望被看成', '不想被看成', '展示/汇报/隐藏行为', '最担心谁的评价'] },
+  { id: '5', title: '个人情感任务和身份', fields: ['这件事对个人意味着', '追求的情感价值', '失控或被束缚的瞬间', '想维持的身份', '做不好最不能接受'] },
+  { id: '6', title: '约束与权衡', fields: ['主要约束', '为什么选现在方案', '放弃了什么', '什么条件会换方案'] },
+  { id: '7', title: '四卡问答预演', fields: [] },
+  { id: '8', title: '证据标注', fields: ['事实', '推断', '待验证', '反例/冲突'] }
+];
+
+// ─────────────────────────────────────────────
+// 二、学员三类探索卡片（每类 6 张，首张按用户高清卡片原文并附示例）
+// ─────────────────────────────────────────────
+const EXPLORE_CARDS = {
+  interview: {
+    name: '1 询问 / 访谈',
+    subtitle: '询问卡片 · 探索「所思所想」+ VCS（Vision 愿景 / Change 改变 / Support 支持）· 每张含 Show me? / Why? 追问',
+    cards: [
+      {
+        dim: 'V · 愿景', title: '最好的感受和成功',
+        q: '分享下你在…………方面的最好的感受和体验…？',
+        followups: ['Show me? 展示下你是如何应对的？', 'Why? 你为什么有如此感受？'],
+        exampleQ: '分享下你在…………方面的最好的感受和体验…？（主题：社区老年助餐）',
+        exampleA: '最舒坦的是上个月那次，楼下助餐点刚开，我头一回不用自己开火，坐下就有口热汤，还碰见两个老同事。我当时先问了怎么刷卡、会不会麻烦人，之后每天都顺路去，还带上了对门独居的老李。因为一个人做饭总凑合，有人一起吃、有人记着我，心里是踏实的，不是被施舍的那种踏实。'
+      },
+      { dim: 'C · 改变', title: '最想改变的一刻', q: '关于…………，你最想改变的一次经历是什么？当时发生了什么？', followups: ['Show me? 展示下你是如何应对的？', 'Why? 你为什么有如此感受？'] },
+      { dim: 'C · 改变', title: '最卡住的时刻', q: '在…………上，哪一次让你觉得最难推进、最想放弃？', followups: ['Show me? 展示下你是如何应对的？', 'Why? 你为什么有如此感受？'] },
+      { dim: 'S · 支持', title: '最有用的帮助', q: '谁或什么曾让你觉得「有人懂我、帮到点上了」？', followups: ['Show me? 展示下你是如何应对的？', 'Why? 你为什么有如此感受？'] },
+      { dim: 'S · 边界', title: '最不想被怎样对待', q: '关于…………，别人哪种做法会让你想退后一步？', followups: ['Show me? 展示下你是如何应对的？', 'Why? 你为什么有如此感受？'] },
+      { dim: 'V · 愿景', title: '期待中的理想状态', q: '如果…………的问题解决了，你会怎么形容那种状态？', followups: ['Show me? 展示下你是如何应对的？', 'Why? 你为什么有如此感受？'] }
+    ]
+  },
+  observe: {
+    name: '2 观察',
+    subtitle: '观察卡片 · 探索「所表所达」：人口学信息、喜恶、个性价值观与真实行为',
+    cards: [
+      {
+        dim: 'TA 是谁', title: 'TA是谁？喜恶和个性', q: 'TA是谁？喜恶和个性',
+        followups: ['用户的人口学信息；', '用户在主题上的喜好和厌恶；', '用户表达的个性，特点和价值观；'],
+        exampleQ: 'TA是谁？喜恶和个性（主题：社区老年助餐）',
+        exampleA: '周慧兰，68岁，退休语文教师，独居在深圳老小区，女儿在外地。喜欢热乎、干净、不用排长队，讨厌被当成「需要照顾的人」，也不爱占便宜；说话慢、客气，别人一客气她就赶紧回一句「不用不用」，但会认真把饭盒叠好带走。价值观是自立、不给人添麻烦，愿意帮别人但不想被安排。'
+      },
+      { dim: '口头表达', title: 'TA 说起这件事时怎么说', q: 'TA 说起这件事时，最常说的话、语气和反复出现的词是什么？', followups: ['口头用词与语气；', '表达时的神态、停顿与肢体；', '说完后是否又补充或改口；'] },
+      { dim: '实际动作', title: 'TA 实际做了什么', q: '过去一周，TA 为这件事实际做了哪些动作、花了多少时间？', followups: ['真实动作与时间；', '与口头说法是否一致；', '回避、拖延或反复确认的痕迹；'] },
+      { dim: '关注点', title: 'TA 在意什么、忽略什么', q: 'TA 反复回头确认的是什么，又直接跳过了什么？', followups: ['反复确认的信息；', '直接跳过的环节；', '愿意额外花时间的事；'] },
+      { dim: '社交场合', title: 'TA 和谁一起、在什么场合', q: '谁在场、什么场合下，TA 的表现会明显不同？', followups: ['谁在场时更放松 / 更紧绷；', '谁会影响 TA 的判断；', '不同场合的行为差异；'] },
+      { dim: '环境痕迹', title: 'TA 留下的物品与痕迹', q: '手机、桌面、便签、日程里，哪些线索暴露了真实优先级？', followups: ['物品与记录线索；', '与口述不一致的地方；', '被反复使用或一直没动的东西；'] }
+    ]
+  },
+  experience: {
+    name: '3 体验',
+    subtitle: '体验卡片 · 探索「所思所想 × 所表所达」：任务挑战、关注重点、环境人员与当刻感受',
+    cards: [
+      {
+        dim: '任务场景', title: 'TA在达成主题任务中面对的问题挑战、关注重点、所处环境、人员物品',
+        q: 'TA在达成主题任务中面对的问题挑战、关注重点、所处环境、人员物品；',
+        followups: ['用户的行为和目标，障碍，喜悦；', '任何令人惊奇的新发现；', '当时的情形，当时TA的感受；'],
+        exampleQ: 'TA在达成主题任务中面对的问题挑战、关注重点、所处环境、人员物品（主题：社区老年助餐）',
+        exampleA: '周三中午，助餐点门口排了七八个人，窗口写着「75岁以上优先」。她盯着价目表找有没有低盐套餐，手攥着布袋，先问工作人员「能不能只打半份」。障碍是怕排久了腿酸、怕被后面人催，也怕被问「怎么不让孩子订」。当时最留意的是座位有没有熟人和汤是不是热；新发现是角落有一张「可帮忙打饭」的小纸条，她没好意思用，但回去后记在了便签上。当时情形是嘈杂、有点局促，感受是「还行，再熟一点就好了」。'
+      },
+      { dim: '进入瞬间', title: '进入任务的第一分钟', q: '刚进入最典型的那个场景时，TA 的第一个念头和第一个动作是什么？', followups: ['当时的情形与感受；', '脑中冒出的第一个念头；', '下意识做的第一个动作；'] },
+      { dim: '障碍时刻', title: '遇到障碍的那一刻', q: '具体卡在哪一步？TA 怎么解释这个障碍，身体和情绪有什么反应？', followups: ['卡住的具体步骤；', 'TA 给自己的解释；', '情绪与身体反应；'] },
+      { dim: '关键取舍', title: '做出选择 / 取舍时', q: '面对哪两个选项，TA 实际选了哪个？那一刻什么在替 TA 做决定？', followups: ['面对的选项；', '实际选择；', '背后的决定因素；'] },
+      { dim: '惊喜发现', title: '出现惊喜或新发现时', q: '哪一刻出乎意料？TA 怎么回应，之后行为有没有变化？', followups: ['令人惊奇的新发现；', '当下回应；', '之后的行为变化；'] },
+      { dim: '事后回看', title: '任务结束后的回看', q: '当时的感受和事后复述有什么差别？最怕别人怎么误解自己？', followups: ['当时情形与感受；', '事后复述的变化；', '最容易被误解的点；'] }
+    ]
+  }
+};
+
+/** 标准设计思维 Persona 字段 */
+const PERSONA_SECTIONS = [
+  { key: 'name', label: '姓名', hint: '具体、有生活感的中文姓名' },
+  { key: 'tagline', label: '一句话画像', hint: '用一句话概括这位用户的处境与心态' },
+  { key: 'basic', label: '基本信息', hint: '年龄、职业/身份、城市、家庭与生活背景' },
+  { key: 'scenario', label: '典型场景与一天', hint: '围绕主题的真实使用/发生场景，具体到时间、地点、动作' },
+  { key: 'mind', label: '所思所想', hint: '内在动机、价值观、愿景 Vision、隐性需求' },
+  { key: 'act', label: '所表所达', hint: '口头表达、实际行为、言行落差、回避动作' },
+  { key: 'change', label: '期望改变 Change', hint: '想改变什么、触发点、显性目标' },
+  { key: 'support', label: '所需支持 Support', hint: '真正有用的支持、可接受的方式、明确边界' },
+  { key: 'pain', label: '痛点与挫折', hint: '核心卡点、挫败时刻、情绪反应' },
+  { key: 'decision', label: '决策与信息渠道', hint: '怎么选、信谁、从哪里获取信息' },
+  { key: 'quote', label: '金句 Quote', hint: '第一人称原话，15-25 字，能代表他的态度' },
+  { key: 'opportunities', label: '设计机会点', hint: '基于以上证据给出 2-3 条 HMW / 产品启示' }
+];
+
+// ─────────────────────────────────────────────
+// 三、通用解析兼容函数（严格 JSON 不可靠，必须多路径兜底）
+// ─────────────────────────────────────────────
+function stripCodeFence(text) {
+  if (!text) return '';
+  return String(text).replace(/^[\s\S]*?```(?:json|markdown|md)?\s*/i, '').replace(/\s*```[\s\S]*$/, '').trim();
+}
+
+/** 兼容解析 AI 的卡片回答列表：JSON 数组 / 围栏 / 编号分行 / 对象 answers */
+function parseAIAnswerList(text, expected) {
+  const raw = String(text || '').trim();
+  if (!raw) return [];
+  const clean = stripCodeFence(raw);
+  try {
+    const parsed = JSON.parse(clean);
+    if (Array.isArray(parsed)) return parsed.map(x => typeof x === 'string' ? x : (x?.answer || x?.text || '')).filter(Boolean);
+    if (Array.isArray(parsed.answers)) return parsed.answers.map(x => typeof x === 'string' ? x : (x?.answer || x?.text || '')).filter(Boolean);
+  } catch (_) { /* 下一路径 */ }
+  const arrMatch = clean.match(/\[[\s\S]*\]/);
+  if (arrMatch) {
+    try {
+      const arr = JSON.parse(arrMatch[0]);
+      if (Array.isArray(arr)) return arr.map(x => typeof x === 'string' ? x : (x?.answer || x?.text || '')).filter(Boolean);
+    } catch (_) { /* 下一路径 */ }
+  }
+  const lines = clean.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const numbered = lines.map(l => l.replace(/^(?:\d+[.、)）]|[-*•]|①|②|③|④|⑤|⑥|⑦)\s*/, ''))
+    .filter(l => l && !/^["'\[\]{},]+$/.test(l));
+  if (numbered.length >= 2) return numbered.map(l => l.replace(/^(?:回答|答|answer)\s*[:：]\s*/i, '')).slice(0, expected || numbered.length);
+  return [clean];
+}
+
+/** 兼容解析 AI 汇总 Persona：JSON 对象 / 围栏 / Markdown 分节 */
+function parseAIPersona(text) {
+  const raw = String(text || '').trim();
+  if (!raw) return null;
+  const clean = stripCodeFence(raw);
+  try { const obj = JSON.parse(clean); if (obj && typeof obj === 'object') return obj; } catch (_) {}
+  const objMatch = clean.match(/\{[\s\S]*\}/);
+  if (objMatch) { try { const obj = JSON.parse(objMatch[0]); if (obj && typeof obj === 'object') return obj; } catch (_) {} }
+  const sections = {};
+  let current = '';
+  clean.split(/\r?\n/).forEach(line => {
+    const h = line.match(/^#{1,4}\s*(.+)$/);
+    if (h) { current = h[1].trim(); sections[current] = []; }
+    else if (current && line.trim()) sections[current].push(line.trim());
+  });
+  const find = keys => {
+    for (const k of Object.keys(sections)) if (keys.some(x => k.includes(x))) return sections[k].join('\n');
+    return '';
+  };
+  const persona = {
+    name: find(['姓名', '名称', '基本身份']),
+    tagline: find(['一句话', '标签', '画像定位']),
+    basic: find(['基本信息', '身份', '年龄', '职业']),
+    scenario: find(['典型场景', '一天', '使用场景']),
+    mind: find(['所思所想', '愿景', 'Vision', '动机']),
+    act: find(['所表所达', '实际行为', '口头表达']),
+    change: find(['期望改变', '改变', 'Change', '目标']),
+    support: find(['所需支持', '支持', 'Support']),
+    pain: find(['痛点', '挫折', '卡点']),
+    decision: find(['决策', '信息渠道', '影响因素']),
+    quote: find(['金句', 'Quote', '原话']),
+    opportunities: find(['机会点', '设计启示', 'HMW'])
+  };
+  return Object.values(persona).some(Boolean) ? persona : null;
+}
+
+/**
+ * 兼容解析《虚拟人设计规范 v1》输出
+ * 路径 1：Markdown 模板（### 1. 场景与挑战 + - 字段：值）
+ * 路径 2：JSON 对象（含 modules / 模块编号键 / 扁平字段）
+ */
+function parseVirtualHuman(text) {
+  const raw = String(text || '').trim();
+  if (!raw) return null;
+  const clean = stripCodeFence(raw);
+  const vh = { name: '', confidence: '', modules: {}, fourCards: [], evidence: {}, raw: clean };
+
+  // 名称与置信度
+  const nameM = clean.match(/\*{0,2}虚拟人\s*ID\s*[/／]\s*名称\s*[:：]?\*{0,2}\s*([^\n*]+)/i);
+  if (nameM) vh.name = nameM[1].trim();
+  const confM = clean.match(/\*{0,2}证据置信度\s*[:：]?\*{0,2}\s*(高|中|低)/);
+  if (confM) vh.confidence = confM[1];
+
+  // JSON 路径
+  let jsonObj = null;
+  try { jsonObj = JSON.parse(clean); } catch (_) {
+    const m = clean.match(/\{[\s\S]*\}/);
+    if (m) { try { jsonObj = JSON.parse(m[0]); } catch (_) {} }
+  }
+  if (jsonObj && !jsonObj.raw) {
+    vh.name = vh.name || jsonObj.name || jsonObj['虚拟人ID/名称'] || '';
+    vh.confidence = vh.confidence || jsonObj.confidence || jsonObj['证据置信度'] || '';
+    const src = jsonObj.modules || jsonObj;
+    VH_MODULES.forEach(mod => {
+      const block = src[mod.id] || src[mod.title] || {};
+      vh.modules[mod.id] = {};
+      mod.fields.forEach(f => { vh.modules[mod.id][f] = block[f] || ''; });
+    });
+    if (Array.isArray(src.fourCards)) vh.fourCards = src.fourCards.map(String);
+    if (src.evidence) vh.evidence = src.evidence;
+    return vh;
+  }
+
+  // Markdown 分节路径
+  const sections = {};
+  let currentTitle = '';
+  clean.split(/\r?\n/).forEach(line => {
+    const h = line.match(/^#{2,4}\s*(\d+)\s*[.、]\s*(.+)$/);
+    if (h) { currentTitle = h[1]; sections[currentTitle] = []; return; }
+    if (currentTitle && line.trim()) sections[currentTitle].push(line.trim());
+  });
+  VH_MODULES.forEach(mod => {
+    const lines = sections[mod.id] || [];
+    const obj = {};
+    if (mod.id === '7') {
+      // 四卡问答预演：保留全部第一人称句子
+      vh.fourCards = lines.map(l => l.replace(/^[-*•]\s*/, '').trim()).filter(l => l && !/^用第一人称/.test(l));
+      return;
+    }
+    mod.fields.forEach(field => {
+      const line = lines.find(l => l.startsWith('- ' + field + '：') || l.startsWith('- ' + field + ':') || l.startsWith(field + '：'));
+      if (line) obj[field] = line.replace(/^(?:[-*•]\s*)?[^：:]+[：:]\s*/, '').trim();
+      else obj[field] = '';
+    });
+    vh.modules[mod.id] = obj;
+  });
+  return vh;
+}
+
+/** 生成标准 Persona 的 Markdown 文本 */
+function personaToMarkdown(p) {
+  if (!p) return '';
+  const lines = [`# 用户画像 · ${p.name || '未命名用户'}`, ''];
+  PERSONA_SECTIONS.forEach(s => {
+    const val = p[s.key];
+    if (!val) return;
+    lines.push(`## ${s.label}`);
+    lines.push(Array.isArray(val) ? val.join('\n- ') : String(val));
+    lines.push('');
+  });
+  lines.push('---');
+  lines.push(`_生成来源：${p._source === 'ai' ? 'AI 汇总探索卡片' : '本地汇总（未配置 AI，可编辑深化）'}_`);
+  return lines.join('\n');
+}
+
+/** 虚拟人规范 v1 → Markdown（严格 8 模块，可导出交付） */
+function virtualHumanToMarkdown(vh) {
+  if (!vh) return '';
+  const lines = [`**虚拟人ID/名称：** ${vh.name || ''}`, `**证据置信度：** ${vh.confidence || '待验证'}`, ''];
+  VH_MODULES.forEach(mod => {
+    lines.push(`### ${mod.id}. ${mod.title}`);
+    if (mod.id === '7') (vh.fourCards || []).forEach(l => lines.push('- ' + l));
+    else mod.fields.forEach(f => lines.push(`- ${f}：${vh.modules?.[mod.id]?.[f] || ''}`));
+    lines.push('');
+  });
+  return lines.join('\n');
+}
+
+// ─────────────────────────────────────────────
+// 四、JTBD 产出与 5 问验收
+// ─────────────────────────────────────────────
+/** 从虚拟人 8 模块提炼 JTBD（功能性 / 社会情感 / 个人情感三类任务） */
+function buildJTBD(vh) {
+  const m = vh?.modules || {};
+  const g = (id, f) => m?.[id]?.[f] || '';
+  const statement = [
+    `当${[g('1','时间'), g('1','地点')].filter(Boolean).join('、') || '遇到该场景'}，${g('1','触发事件') || '触发任务'}时，`,
+    `我想${g('2','当时最想达成') || '完成当下这件事'}，`,
+    `以便${g('5','这件事对个人意味着') || g('2','完成标准') || '达成想要的结果'}。`
+  ].join('');
+  return {
+    statement,
+    situation: [g('1','时间'), g('1','地点'), g('1','触发事件'), g('1','最近一次具体事件')].filter(Boolean),
+    functional: {
+      goal: g('2','当时最想达成'), actionChain: g('2','行动链'), stuck: g('2','最卡的一步'),
+      done: g('2','完成标准'), hardRequirements: g('3','硬性要求'), nonNegotiable: g('3','不能妥协项'),
+      failureCost: g('3','失败代价'), workaround: g('3','当前替代方案'), workaroundGap: g('3','替代方案哪里不够好')
+    },
+    social: {
+      audience: g('4','关键观众'), wantToBeSeenAs: g('4','希望被看成'), dontWantToBeSeenAs: g('4','不想被看成'),
+      displayBehavior: g('4','展示/汇报/隐藏行为'), fearEvaluation: g('4','最担心谁的评价')
+    },
+    emotional: {
+      meaning: g('5','这件事对个人意味着'), value: g('5','追求的情感价值'),
+      lossOfControl: g('5','失控或被束缚的瞬间'), identity: g('5','想维持的身份'),
+      unacceptable: g('5','做不好最不能接受')
+    },
+    constraints: {
+      main: g('6','主要约束'), whyCurrent: g('6','为什么选现在方案'),
+      gaveUp: g('6','放弃了什么'), switchCondition: g('6','什么条件会换方案')
+    }
+  };
+}
+
+/** 规范三·验收标准：5 问逐条核对 */
+function checkFiveQuestions(vh) {
+  const m = vh?.modules || {};
+  const has = (id, field) => Boolean((m?.[id]?.[field] || '').trim());
+  return [
+    { q: '1. 能讲出最近一次具体事件吗？', pass: has('1', '最近一次具体事件') },
+    { q: '2. 能说出行动链和最卡的一步吗？', pass: has('2', '行动链') && has('2', '最卡的一步') },
+    { q: '3. 能说出硬性标准、失败代价和替代方案吗？', pass: has('3', '硬性要求') && has('3', '失败代价') && has('3', '当前替代方案') },
+    { q: '4. 能说出关键观众、希望人设和不想被看成什么吗？', pass: has('4', '关键观众') && has('4', '希望被看成') && has('4', '不想被看成') },
+    { q: '5. 能说出个人情感冲突、身份和不能接受什么吗？', pass: has('5', '失控或被束缚的瞬间') && has('5', '想维持的身份') && has('5', '做不好最不能接受') }
+  ];
+}
+
+/** 本地降级引擎：按规范 v1 生成完整 8 模块虚拟人（无素材时标注推断/待验证，不把推断当事实） */
+function buildLocalVirtualHuman(input) {
+  const topic = (input?.topic || '').trim() || '未命名主题';
+  const scene = (input?.scene || '').trim() || '与该主题直接相关的一次具体场景';
+  const challenge = (input?.challenge || '').trim() || '在该场景下推进不顺，且没有顺手的替代做法';
+  const material = (input?.material || '').trim();
+  const hasMaterial = Boolean(material);
+  const ev = hasMaterial ? '推断（基于画像素材）' : '待验证（无画像素材，需真实用户校验）';
+  const m = {
+    '1': {
+      '时间': `最近一次处理「${topic}」的工作日${hasMaterial ? '' : '（具体日期待验证）'}`,
+      '地点': scene,
+      '主题': topic,
+      '触发事件': `遇到「${challenge}」时，必须当场决定是否继续推进`,
+      '挑战/问题': challenge,
+      '最近一次具体事件': `最近一次在${scene}里，因为「${challenge}」，他先停了一下、重新确认了一遍要求，再按原来的办法继续处理。`
+    },
+    '2': {
+      '当时最想达成': `把这件事稳妥办完，不给自己和别人添额外麻烦`,
+      '行动链': `先确认眼前的要求和谁会看到 → 再尝试按现有办法推进 → 最后在卡住处做一个折中处理`,
+      '最卡的一步': `要开口确认或换做法的那一步：怕问得外行、也怕被推着接受不合适的安排`,
+      '完成标准': `事情办妥，且没有留下需要后续反复解释的尾巴`,
+      '结果': `勉强按原办法完成，但心里知道这不是最顺的路径`
+    },
+    '3': {
+      '硬性要求': `时间不能拖、交付要能用、沟通不能反复；具体阈值需按真实场景校准`,
+      '不能妥协项': `不越过自己认可的准确与体面底线`,
+      '失败代价': `返工或重新开口解释，还会被关键人记住「这次没处理好」`,
+      '当前替代方案': `沿用熟悉的老办法，或先请身边人帮忙兜一下`,
+      '替代方案哪里不够好': `费时、依赖他人，且每次都要重新解释背景，仍没解决「${challenge}」`
+    },
+    '4': {
+      '关键观众': `直接看到这次处理结果的人、以及会评价他是否「专业/靠得住」的人`,
+      '希望被看成': `能把事情办稳、不用别人替他操心的人`,
+      '不想被看成': `需要被特殊照顾、或遇事就往上推的人`,
+      '展示/汇报/隐藏行为': `对外只汇报结论和已办妥的部分，把反复确认和犹豫藏在背后`,
+      '最担心谁的评价': `最担心关键观众觉得他「连这点事都要人帮」`
+    },
+    '5': {
+      '这件事对个人意味着': `能不能继续按自己的节奏把事拿住，而不被处境推着走`,
+      '追求的情感价值': `可控、像自己、不给人添麻烦`,
+      '失控或被束缚的瞬间': `被迫接受一个没商量余地的安排、又不能当场说不的时候`,
+      '想维持的身份': `「我能自己 handle」的身份`,
+      '做不好最不能接受': `被当成需要被安排的对象，而不是能自己拿主意的人`
+    },
+    '6': {
+      '主要约束': `时间/权限/规则与他人配合度，具体约束待真实用户确认`,
+      '为什么选现在方案': `熟悉、可控、不用重新解释，短期风险最低`,
+      '放弃了什么': `放弃了更省事但需要先开口求助或改变习惯的可能`,
+      '什么条件会换方案': `有人把新做法讲清楚、允许先小范围试一次，且不会让他显得被动`
+    },
+    '8': {
+      '事实': hasMaterial ? `来自画像素材：${material.slice(0, 80)}` : '无（未提供可核验的真实素材）',
+      '推断': ev,
+      '待验证': '待真实用户校验：具体日期、硬性阈值、关键观众姓名、替代方案耗时、失败代价的真实后果',
+      '反例/冲突': '待真实访谈或观察验证；当前未发现可核验反例'
+    }
+  };
+  const fourCards = [
+    `我最近一次遇到「${challenge}」是在${scene}。`,
+    `我当时最想把这件事稳妥办完，不给自己和别人添麻烦。`,
+    `我先确认要求，再按现有办法推进，最后在卡住处做了个折中。`,
+    `我最卡在要开口确认或换做法的那一步。`,
+    `我最需要有人把步骤讲清楚、陪我走第一回，而不是替我决定。`,
+    `关键观众会评价我这件事办得靠不靠得住。`,
+    `我希望被看成能把事情办稳、不用别人操心的人。`,
+    `我不想被看成需要被特殊照顾、遇事就往上推的人。`,
+    `这件事对我个人意味着还能不能按自己的节奏把事拿住。`,
+    `我最不能接受被当成需要被安排的对象。`
+  ];
+  return {
+    name: '待命名虚拟人（本地模板）',
+    confidence: hasMaterial ? '中' : '低',
+    modules: m,
+    fourCards,
+    evidence: m['8'],
+    source: 'local'
+  };
+}
+
+/** 虚拟人回答学员探索卡片：优先使用规范 v1 已定义的场景、行动链、替代方案、观众与身份 */
+function buildLocalAnswer(card, vh, input) {
+  const m = vh?.modules || {};
+  const g = (id, f) => m?.[id]?.[f] || '';
+  const topic = input?.topic || g('1','主题') || '这个主题';
+  const event = g('1','最近一次具体事件') || `最近一次在${g('1','地点') || '那个场景'}里`;
+  const goal = g('2','当时最想达成') || '把事情稳妥办完';
+  const chain = g('2','行动链') || '先确认 → 再推进 → 最后折中';
+  const stuck = g('2','最卡的一步') || '要开口确认或换做法的那一步';
+  const done = g('2','完成标准') || '办妥且不留尾巴';
+  const cost = g('3','失败代价') || '返工并留下不好的印象';
+  const alt = g('3','当前替代方案') || '沿用熟悉的老办法';
+  const altGap = g('3','替代方案哪里不够好') || '费时、依赖他人、仍没解决问题';
+  const audience = g('4','关键观众') || '会看到结果的人';
+  const seenAs = g('4','希望被看成') || '能把事办稳的人';
+  const notSeenAs = g('4','不想被看成') || '需要被照顾的人';
+  const fear = g('4','最担心谁的评价') || audience;
+  const meaning = g('5','这件事对个人意味着') || '能不能按自己的节奏把事拿住';
+  const value = g('5','追求的情感价值') || '可控、像自己';
+  const loss = g('5','失控或被束缚的瞬间') || '被迫接受没商量余地的安排';
+  const identity = g('5','想维持的身份') || '我能自己 handle';
+  const unacceptable = g('5','做不好最不能接受') || '被当成需要被安排的对象';
+  const constraint = g('6','主要约束') || '时间、权限与他人配合';
+  const switchCond = g('6','什么条件会换方案') || '讲清楚、允许先试、不显得被动';
+  const probe = [card?.dim, card?.title, card?.q].filter(Boolean).join(' ');
+
+  if (/V ·|最好|成功|理想状态|愿景/.test(probe)) {
+    return `最舒坦的一次是${event}：${goal}，最后${done}。Show me：我${chain}。Why：${meaning}，能保住「${identity}」比省事更要紧。`;
+  }
+  if (/C ·|最想改变|最卡住|改变/.test(probe)) {
+    return `最想改的是${stuck}。Show me：当时我${chain}，最后还是先按${alt}顶过去。Why：${altGap}；一想到${cost}，就不敢贸然换。`;
+  }
+  if (/S ·|最有用|帮助/.test(probe)) {
+    return `有用的是${switchCond}，而不是替我拍板。Show me：把步骤讲清楚、让我自己走一遍就行。Why：${loss}的时候我最怕没得选。`;
+  }
+  if (/S ·|不想被|边界/.test(probe)) {
+    return `别直接替我决定，也别让我在${audience}面前显得「需要被安排」。Show me：我会先道谢，再按自己的方式处理。Why：${unacceptable}。`;
+  }
+  if (/TA是谁|喜恶|个性|人口学/.test(probe)) {
+    return `我处在这个场景里：${g('1','地点') || topic}。${goal}；看重${value}，想维持「${identity}」。喜欢可控、能自己拿主意，厌恶${notSeenAs}那种处境。`;
+  }
+  if (/口头|怎么说|用词/.test(probe)) {
+    return `我嘴上会说「我来弄就行、不用麻烦」，${done}之前不会主动提${stuck}。其实心里在盘算${cost}。`;
+  }
+  if (/实际做|过去一周|真实动作/.test(probe)) {
+    return `真做了的是：${chain}。${alt}我还在用，因为${constraint}；虽然${altGap}，但至少不显得被动。`;
+  }
+  if (/在意什么|忽略|关注点|反复确认/.test(probe)) {
+    return `我反复确认的是会不会踩到${constraint}、${fear}会怎么看；直接跳过的是那些看起来要我开口求助的选项。${done}才是我真正在意的。`;
+  }
+  if (/和谁一起|什么场合|社交/.test(probe)) {
+    return `${audience}在场时我会更谨慎，尽量把犹豫藏起来。最担心${fear}；想被看成${seenAs}，绝不想被看成${notSeenAs}。`;
+  }
+  if (/物品|痕迹|环境线索/.test(probe)) {
+    return `手机里留着没点开的说明、便签上记着「下次再试」——那是${goal}留下的痕迹。没人看见，但那是我真实在意的。`;
+  }
+  if (/任务场景|问题挑战|所处环境|人员物品/.test(probe)) {
+    return `${g('1','时间') || '最近一次'}在${g('1','地点') || topic}，因为「${g('1','挑战/问题') || topic}」，我${chain}。卡在${stuck}；最在意的是${done}，当时感受是紧绷但还想自己拿住。`;
+  }
+  if (/第一分钟|进入瞬间|第一个念头/.test(probe)) {
+    return `刚进去第一个念头是「别出错、别被${audience}看出我没底」，下意识先${chain.split('→')[0] || '确认要求'}。`;
+  }
+  if (/障碍|卡在哪一步/.test(probe)) {
+    return `卡在${stuck}。我给自己的解释是「再确认一下」，其实怕的是${cost}，身体会先紧一下、话变少。`;
+  }
+  if (/取舍|选择|两个选项/.test(probe)) {
+    return `我选了${alt}，没选需要开口求助的那条。当时替我决定的是「${unacceptable}」和${constraint}。`;
+  }
+  if (/惊喜|新发现|出乎意料/.test(probe)) {
+    return `意外发现${switchCond}。当下我没立刻用，但记下来了；要是能先小范围试、不惊动${audience}，我会换。`;
+  }
+  if (/事后回看|结束后的回看|误解/.test(probe)) {
+    return `当时挺局促，事后说起来只一句「办完了」。最怕被${audience}误解成「不在乎」或「不行」，其实我只是想维持「${identity}」。`;
+  }
+  return `按${g('1','最近一次具体事件') || topic}来看，我${chain}，卡在${stuck}；${meaning}，最不能接受${unacceptable}。`;
+}
+
+/** 本地汇总标准设计思维 Persona（基于虚拟人 + 探索卡片回答） */
+function buildLocalPersona(vh, input, allAnswers) {
+  const m = vh?.modules || {};
+  const g = (id, f) => m?.[id]?.[f] || '';
+  const pick = (cat, re) => {
+    const arr = allAnswers?.[cat] || [];
+    return arr.filter(a => a && a.answer && (!re || re.test([a.card?.dim, a.card?.title, a.card?.q].filter(Boolean).join(' '))))
+      .map(a => a.answer.trim());
+  };
+  const join = arr => arr.join('\n').trim();
+  const name = (vh?.name || '').replace(/（本地模板）|待命名虚拟人/g, '').trim() || '未命名虚拟人';
+  return {
+    name,
+    tagline: `${g('1','主题') || input?.topic || '主题'} · ${g('5','想维持的身份') || '一位具体用户'}`,
+    basic: [g('1','时间'), g('1','地点'), g('1','主题'), input?.material ? '素材：' + input.material.slice(0, 80) : ''].filter(Boolean).join('\n'),
+    scenario: join(pick('experience', /任务场景|进入瞬间/)) || g('1','最近一次具体事件'),
+    mind: [g('5','这件事对个人意味着'), g('5','追求的情感价值'), join(pick('interview', /V ·/))].filter(Boolean).join('\n'),
+    act: join([...pick('observe', /口头|实际/), ...pick('experience', /进入|障碍/)].filter(Boolean)) || g('2','行动链'),
+    change: [g('2','当时最想达成'), join(pick('interview', /C ·/))].filter(Boolean).join('\n'),
+    support: [join(pick('interview', /S ·/)), g('6','什么条件会换方案')].filter(Boolean).join('\n'),
+    pain: [g('2','最卡的一步'), g('3','失败代价'), join(pick('experience', /障碍/))].filter(Boolean).join('\n'),
+    decision: [g('3','当前替代方案'), g('3','替代方案哪里不够好'), g('6','为什么选现在方案')].filter(Boolean).join('\n'),
+    quote: (vh?.fourCards?.[1] || g('5','做不好最不能接受') || ''),
+    opportunities: [
+      `降低「${g('2','最卡的一步') || input?.challenge || '核心卡点'}」的第一步门槛`,
+      `针对「${g('3','当前替代方案') || '当前替代方案'}」的不足给出更省力的做法，同时保住「${g('5','想维持的身份') || '身份感'}」`,
+      '在关键观众面前提供不显被动的尝试入口（先小范围试、可退出）'
+    ].join('\n'),
+    _source: 'local'
+  };
+}
+
+// 浏览器与 Node 双环境导出
+if (typeof window !== 'undefined') Object.assign(window, {
+  VH_SPEC_TEXT, VH_MODULES, EXPLORE_CARDS, PERSONA_SECTIONS,
+  stripCodeFence, parseAIAnswerList, parseAIPersona, parseVirtualHuman,
+  personaToMarkdown, virtualHumanToMarkdown, buildJTBD, checkFiveQuestions,
+  buildLocalVirtualHuman, buildLocalAnswer, buildLocalPersona
+});
+if (typeof module !== 'undefined' && module.exports) module.exports = {
+  VH_SPEC_TEXT, VH_MODULES, EXPLORE_CARDS, PERSONA_SECTIONS,
+  stripCodeFence, parseAIAnswerList, parseAIPersona, parseVirtualHuman,
+  personaToMarkdown, virtualHumanToMarkdown, buildJTBD, checkFiveQuestions,
+  buildLocalVirtualHuman, buildLocalAnswer, buildLocalPersona
+};
