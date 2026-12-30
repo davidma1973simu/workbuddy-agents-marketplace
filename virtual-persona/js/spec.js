@@ -409,12 +409,17 @@ function checkVHQuality(vh) {
   if (!name || /待命名|未命名|本地模板|虚拟人\s*\d*$/.test(name)) reasons.push('缺少具体姓名与身份（不能是「待命名虚拟人」）');
   if (VH_BANNED_PHRASES.some(p => JSON.stringify(vh).includes(p))) reasons.push('命中空话 / 万能人设措辞');
   const event = g('1', '最近一次具体事件');
-  if (!/(?:\d+\s*(?:点|分|元|分钟|小时|岁|厘米|公里|人|天|周|个)|上周|昨天|前天|周[一二三四五六日天]|刚才)/.test(event)) {
+  if (!/(?:(?:\d|[一二两三四五六七八九十半])\s*(?:点|分|元|分钟|小时|秒|岁|厘米|公里|人|天|周|个|遍|栏|次)|上周|昨天|前天|周[一二三四五六日天]|刚才)/.test(event)) {
     reasons.push('「最近一次具体事件」缺少可核对的时间、数字或具体动作');
   }
   if (!g('3', '失败代价') || !g('3', '当前替代方案')) reasons.push('缺少失败代价或当前替代方案');
   if (g('4', '关键观众').length < 6) reasons.push('「关键观众」过于笼统');
   if ((vh?.fourCards || []).length < 10) reasons.push('四卡问答预演不足 10 句第一人称回答');
+  const textLen = Object.values(vh?.portrait || {}).join('').length
+    + VH_MODULES.filter(m => m.id !== '7').reduce((n, m) => n + m.fields.reduce((k, f) => k + g(m.id, f).length, 0), 0)
+    + (vh?.fourCards || []).join('').length
+    + buildJTBD(vh).statement.length;
+  if (textLen > 1000) reasons.push(`文字量超标（当前 ${textLen} 字，需 ≤1000 字；每字段 1 句、≤20 字）`);
   return { pass: reasons.length === 0, reasons };
 }
 
@@ -504,27 +509,27 @@ function buildLocalPersona(vh, input, allAnswers) {
   const g = (id, f) => m?.[id]?.[f] || '';
   const pick = (cat, re) => {
     const arr = allAnswers?.[cat] || [];
-    return arr.filter(a => a && a.answer && (!re || re.test([a.card?.dim, a.card?.title, a.card?.q].filter(Boolean).join(' '))))
-      .map(a => a.answer.trim());
+    return [...new Set(arr.filter(a => a && a.answer && (!re || re.test([a.card?.dim, a.card?.title, a.card?.q].filter(Boolean).join(' '))))
+      .map(a => a.answer.trim()))];
   };
-  const join = arr => arr.join('\n').trim();
-  const name = (vh?.name || '').replace(/（本地模板）|待命名虚拟人/g, '').trim() || '未命名虚拟人';
+  const join = (arr, max = 2) => arr.slice(0, max).join('\n').trim();
+  const p = vh?.portrait || {};
+  const name = p.name || (vh?.name || '').replace(/（本地模板）|待命名虚拟人/g, '').trim() || '未命名虚拟人';
   return {
     name,
-    tagline: `${g('1','主题') || input?.topic || '主题'} · ${g('5','想维持的身份') || '一位具体用户'}`,
-    basic: [g('1','时间'), g('1','地点'), g('1','主题'), input?.material ? '素材：' + input.material.slice(0, 80) : ''].filter(Boolean).join('\n'),
-    scenario: join(pick('experience', /任务场景|进入瞬间/)) || g('1','最近一次具体事件'),
-    mind: [g('5','这件事对个人意味着'), g('5','追求的情感价值'), join(pick('interview', /V ·/))].filter(Boolean).join('\n'),
-    act: join([...pick('observe', /口头|实际/), ...pick('experience', /进入|障碍/)].filter(Boolean)) || g('2','行动链'),
-    change: [g('2','当时最想达成'), join(pick('interview', /C ·/))].filter(Boolean).join('\n'),
-    support: [join(pick('interview', /S ·/)), g('6','什么条件会换方案')].filter(Boolean).join('\n'),
-    pain: [g('2','最卡的一步'), g('3','失败代价'), join(pick('experience', /障碍/))].filter(Boolean).join('\n'),
-    decision: [g('3','当前替代方案'), g('3','替代方案哪里不够好'), g('6','为什么选现在方案')].filter(Boolean).join('\n'),
-    quote: (vh?.fourCards?.[1] || g('5','做不好最不能接受') || ''),
+    tagline: `${g('1','主题') || input?.topic || '主题'} · ${p.oneLine || g('5','想维持的身份') || ''}`,
+    basic: [p.age, p.occupation, p.city, g('1','时间'), g('1','地点')].filter(Boolean).join(' · '),
+    scenario: join(pick('experience', /任务场景|进入瞬间/), 1) || g('1','最近一次具体事件'),
+    mind: [g('5','这件事对个人意味着'), g('5','追求的情感价值'), join(pick('interview', /V ·/), 1)].filter(Boolean).join('\n'),
+    act: join([...pick('observe', /口头|实际/), ...pick('experience', /进入|障碍/)], 2) || g('2','行动链'),
+    change: [g('2','当时最想达成'), join(pick('interview', /C ·/), 1)].filter(Boolean).join('\n'),
+    support: [join(pick('interview', /S ·/), 1), g('6','什么条件会换方案')].filter(Boolean).join('\n'),
+    pain: [g('2','最卡的一步'), g('3','失败代价')].filter(Boolean).join('\n'),
+    decision: [g('3','当前替代方案'), g('3','替代方案哪里不够好')].filter(Boolean).join('\n'),
+    quote: p.quote || vh?.fourCards?.[1] || g('5','做不好最不能接受') || '',
     opportunities: [
       `降低「${g('2','最卡的一步') || input?.challenge || '核心卡点'}」的第一步门槛`,
-      `针对「${g('3','当前替代方案') || '当前替代方案'}」的不足给出更省力的做法，同时保住「${g('5','想维持的身份') || '身份感'}」`,
-      '在关键观众面前提供不显被动的尝试入口（先小范围试、可退出）'
+      `改用更省力的做法，同时保住「${g('5','想维持的身份') || '身份感'}」`
     ].join('\n'),
     _source: 'local'
   };

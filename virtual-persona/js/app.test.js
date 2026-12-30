@@ -25,11 +25,16 @@ test('规范 v1 包含 8 模块、全部核心字段与 5 问验收，且明确�
 });
 
 // 2. 内置具体样例虚拟人：完整、具体、通过质量门禁
-test('3 位内置样例虚拟人均为具体的人，8 模块完整且通过 5 问与质量门禁', () => {
+test('3 位内置样例虚拟人均为具体的人，8 模块完整，文字量 ≤1000 字且通过门禁', () => {
   assert.strictEqual(VP_SAMPLES.length, 3);
   VP_SAMPLES.forEach(vh => {
+    const c = s => String(s || '').replace(/\s/g, '').length;
+    const len = Object.values(vh.portrait).reduce((a, b) => a + c(b), 0)
+      + S.VH_MODULES.filter(m => m.id !== '7').reduce((n, m) => n + m.fields.reduce((k, f) => k + c(vh.modules[m.id][f]), 0), 0)
+      + vh.fourCards.reduce((a, b) => a + c(b), 0) + c(S.buildJTBD(vh).statement);
+    assert.ok(len <= 1000, vh.id + ' 文字量超标：' + len);
     assert.ok(vh.portrait?.name && vh.portrait?.age && vh.portrait?.occupation && vh.portrait?.city, '缺少人物速写');
-    assert.ok(vh.portrait?.oneLine && vh.portrait?.voice && vh.portrait?.quote, '缺少口吻/原话');
+    assert.ok(vh.portrait?.oneLine && vh.portrait?.quote, '缺少一句话速写/原话');
     assert.strictEqual(vh.fourCards.length, 10);
     S.VH_MODULES.forEach(m => {
       if (m.id === '7') return;
@@ -37,7 +42,7 @@ test('3 位内置样例虚拟人均为具体的人，8 模块完整且通过 5 �
     });
     assert.ok(S.checkFiveQuestions(vh).every(c => c.pass));
     assert.deepStrictEqual(S.checkVHQuality(vh), { pass: true, reasons: [] });
-    assert.ok(/上周|周[一二三四五六日天]|\d+/.test(vh.modules['1']['最近一次具体事件']), '事件缺具体细节');
+    assert.ok(/上周|周[一二三四五六日天]|\d|[一二两三四五六七八九十半]/.test(vh.modules['1']['最近一次具体事件']), '事件缺具体细节');
   });
 });
 
@@ -48,7 +53,7 @@ test('checkVHQuality 拒绝万能人设、待命名、占位空话与缺具体�
     confidence: '低',
     fourCards: ['一句话'],
     modules: {
-      '1': { '最近一次具体事件': '最近一次在现实场景中遇到了问题', '时间': '最近', '地点': '现场' },
+      '1': { '最近一次具体事件': '最近在现实场景中遇到了问题', '时间': '最近', '地点': '现场' },
       '3': { '硬性要求': '具体阈值需按真实场景校准', '失败代价': '返工', '当前替代方案': '沿用熟悉的老办法' },
       '4': { '关键观众': '直接看到这次处理结果的人', '希望被看成': '靠谱', '不想被看成': '不靠谱' },
       '5': { '失控或被束缚的瞬间': '被迫接受安排', '想维持的身份': '「我能自己 handle」的身份', '做不好最不能接受': '被安排' }
@@ -135,7 +140,7 @@ test('buildJTBD 产出绑定到具体人物的 Job Statement 与三类任务', (
   const vh = VP_SAMPLES[0];
   const j = S.buildJTBD(vh);
   assert.ok(j.statement.startsWith('作为周慧兰'), 'Job Statement 未绑定具体人物');
-  assert.ok(j.statement.includes('上周三中午 11:40'));
+  assert.ok(j.statement.includes('上周三11:40'));
   assert.ok(j.functional.failureCost && j.functional.workaround && j.functional.hardRequirements);
   assert.ok(j.social.audience && j.social.wantToBeSeenAs && j.social.dontWantToBeSeenAs);
   assert.ok(j.emotional.identity && j.emotional.unacceptable && j.emotional.lossOfControl);

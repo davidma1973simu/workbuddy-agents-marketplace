@@ -121,7 +121,7 @@ async function generateVirtualHuman() {
 
   try {
     const text = await callAI(
-      VH_SPEC_TEXT + '\n\n【输出要求】严格使用规范第二节的输出模板，不得增删核心字段；名称行必须写明「具体姓名（年龄 · 职业/身份 · 城市）」；每个字段 1–3 句具体口语化描述并带可核对细节；只聚焦一个具体场景、一个具体挑战、最近一次具体事件；标注证据类型与置信度；不要输出模板外的解释文字。',
+      VH_SPEC_TEXT + '\n\n【输出要求】严格使用规范第二节的输出模板，不得增删核心字段；名称行写明「具体姓名（年龄 · 职业/身份 · 城市）」；每个字段只写 1 句、不超过 20 字的具体口语短句，全文总字数控制在 900 字以内；只聚焦一个具体场景、一个具体挑战、最近一次具体事件；标注证据类型与置信度；不要输出模板外的解释文字。',
       `[创新主题方向]：${inp.topic}\n[场景]：${inp.scene}\n[挑战/问题]：${inp.challenge}\n[画像素材]：${inp.material || '无，请标注事实为无、推断与待验证，并降低置信度；但仍必须设计出一个具体姓名/年龄/身份/城市、有具体时间与动作的人，不得写成万能人设'}\n\n请输出完整的虚拟人规范模板。`,
       3600
     );
@@ -168,8 +168,8 @@ function renderSamplePicker() {
   const list = (typeof VP_SAMPLES !== 'undefined' ? VP_SAMPLES : []);
   if (!list.length) return '';
   return `<div class="card" style="margin-top:16px">
-    <div class="card-title">或载入内置的具体虚拟人（教学样例）</div>
-    <div class="card-sub">每位都有具体姓名、年龄、身份、最近一次事件与对应的具体 JTBD；标注为教学样例，非真实用户</div>
+    <div class="card-title">或直接载入具体虚拟人</div>
+    <div class="card-sub">教学样例 · 非真实用户</div>
     <div class="sample-list">
       ${list.map(s => `<button class="sample-btn" onclick="loadSample('${s.id}')">
         <b>${escapeHtml(s.label)}</b><span>${escapeHtml(s.portrait.oneLine)}</span>
@@ -219,6 +219,10 @@ function importPersonaLabAI() {
   toast('已导入 AI 配置，可生成自定义虚拟人');
 }
 
+/**
+ * 精简渲染：人物档案 + 一句 JTBD + 规范 8 模块紧凑清单
+ * 文字量相比旧版减少 ≥80%，核心字段一个不少，导出 Markdown 保留完整结构
+ */
 function renderVH() {
   const vh = state.virtualHuman;
   const out = document.getElementById('vh-output');
@@ -228,73 +232,35 @@ function renderVH() {
   const checks = checkFiveQuestions(vh);
   const jtbd = buildJTBD(vh);
   const p = vh.portrait || {};
+  const e = s => escapeHtml(s);
 
-  const fieldHtml = (id, f) => `<div class="vh-field"><b>${escapeHtml(f)}</b><span>${escapeHtml(vh.modules?.[id]?.[f] || '（待补充）')}</span></div>`;
+  const row = (k, v) => `<div class="vh-cfield"><b>${e(k)}</b>${e(v || '—')}</div>`;
+  const modHtml = VH_MODULES.filter(m => m.id !== '7').map(mod => `
+    <div class="vh-cblock"><h4>${mod.id}. ${e(mod.title)}</h4>
+      ${mod.fields.map(f => row(f, vh.modules?.[mod.id]?.[f])).join('')}
+    </div>`).join('');
 
   out.innerHTML = `
-    <div class="card">
+    <div class="card vh-compact">
       <div class="vh-head">
-        <div class="vh-name">${escapeHtml(p.name || vh.name || '未命名虚拟人')}</div>
-        <span class="badge ${badgeClass}">证据置信度：${escapeHtml(conf)}</span>
-        <span class="badge">${vh.source === 'sample' ? '教学样例 · 非真实用户' : vh.source === 'ai' ? 'AI 生成 · 质量门禁通过' : '自定义'}</span>
+        <div class="vh-name">${e(p.name || vh.name || '未命名虚拟人')}</div>
+        <span class="badge ${badgeClass}">置信度 ${e(conf)}</span>
+        <span class="badge">${vh.source === 'sample' ? '教学样例' : vh.source === 'ai' ? 'AI · 门禁通过' : '自定义'}</span>
+        <span class="badge ${checks.every(c => c.pass) ? 'high' : 'low'}" title="${e(checks.map(c => c.q).join(' / '))}">5 问 ${checks.filter(c => c.pass).length}/5</span>
       </div>
-      <div class="portrait-line">${escapeHtml(p.oneLine || '')}</div>
-      <div class="vh-grid" style="margin-top:12px">
-        <div class="vh-field"><b>年龄</b><span>${escapeHtml(p.age || '—')}</span></div>
-        <div class="vh-field"><b>身份 / 职业</b><span>${escapeHtml(p.occupation || '—')}</span></div>
-        <div class="vh-field"><b>城市 / 住所</b><span>${escapeHtml(p.city || '—')}</span></div>
-        <div class="vh-field"><b>说话口吻</b><span>${escapeHtml(p.voice || '—')}</span></div>
-        <div class="vh-field"><b>典型原话</b><span>${escapeHtml(p.quote || '—')}</span></div>
-      </div>
-      <div class="actions" style="margin-top:12px">
-        <button class="btn btn-sm" onclick="exportVH()">导出虚拟人 .md</button>
-        <button class="btn btn-sm btn-primary" onclick="exportJTBD()">导出 JTBD .md</button>
-        <button class="btn btn-sm" onclick="clearVirtualHuman()">换一位虚拟人</button>
+      <div class="portrait-line">${[p.age, p.occupation, p.city].filter(Boolean).map(e).join(' · ')}</div>
+      <div class="muted" style="margin-top:2px">${e(p.oneLine || '')}　「${e(p.quote || '')}」</div>
+      <div class="jtbd-one"><b>JTBD</b> ${e(jtbd.statement)}</div>
+      <div class="actions" style="margin-top:10px">
+        <button class="btn btn-sm" onclick="exportVH()">导出虚拟人</button>
+        <button class="btn btn-sm btn-primary" onclick="exportJTBD()">导出 JTBD</button>
+        <button class="btn btn-sm" onclick="clearVirtualHuman()">换一位</button>
       </div>
     </div>
 
-    <div class="card" style="margin-top:16px">
-      <div class="card-title">具体 JTBD · ${escapeHtml(p.name || vh.name || '')}</div>
-      <div class="card-sub">围绕上面这一位具体的人、最近一次具体事件提炼，不是抽象用户群的任务清单</div>
-      <div class="card" style="background:var(--bg3);padding:14px 16px;margin-bottom:14px">
-        <b style="font-size:13px">Job Statement</b>
-        <div style="font-size:13px;color:var(--text);margin-top:4px">${escapeHtml(jtbd.statement)}</div>
-      </div>
-      <div class="jtbd-grid">
-        <div class="jtbd-card functional"><h4>功能性任务 · Functional</h4>
-          ${[['当时最想达成', jtbd.functional.goal], ['行动链', jtbd.functional.actionChain], ['最卡的一步', jtbd.functional.stuck], ['完成标准', jtbd.functional.done], ['硬性要求', jtbd.functional.hardRequirements], ['不能妥协项', jtbd.functional.nonNegotiable], ['失败代价', jtbd.functional.failureCost], ['当前替代方案', jtbd.functional.workaround], ['替代方案不够好', jtbd.functional.workaroundGap]]
-            .filter(([,v]) => v).map(([k,v]) => `<div class="jtbd-field"><b>${k}：</b>${escapeHtml(v)}</div>`).join('')}
-        </div>
-        <div class="jtbd-card social"><h4>社会情感任务 · Social</h4>
-          ${[['关键观众', jtbd.social.audience], ['希望被看成', jtbd.social.wantToBeSeenAs], ['不想被看成', jtbd.social.dontWantToBeSeenAs], ['展示/隐藏行为', jtbd.social.displayBehavior], ['最担心谁的评价', jtbd.social.fearEvaluation]]
-            .filter(([,v]) => v).map(([k,v]) => `<div class="jtbd-field"><b>${k}：</b>${escapeHtml(v)}</div>`).join('')}
-        </div>
-        <div class="jtbd-card emotional"><h4>个人情感任务 · Emotional</h4>
-          ${[['这件事意味着', jtbd.emotional.meaning], ['追求的情感价值', jtbd.emotional.value], ['失控瞬间', jtbd.emotional.lossOfControl], ['想维持的身份', jtbd.emotional.identity], ['做不好最不能接受', jtbd.emotional.unacceptable]]
-            .filter(([,v]) => v).map(([k,v]) => `<div class="jtbd-field"><b>${k}：</b>${escapeHtml(v)}</div>`).join('')}
-        </div>
-        <div class="jtbd-card"><h4>约束与权衡</h4>
-          ${[['主要约束', jtbd.constraints.main], ['为什么选现在方案', jtbd.constraints.whyCurrent], ['放弃了什么', jtbd.constraints.gaveUp], ['什么条件会换方案', jtbd.constraints.switchCondition]]
-            .filter(([,v]) => v).map(([k,v]) => `<div class="jtbd-field"><b>${k}：</b>${escapeHtml(v)}</div>`).join('')}
-        </div>
-      </div>
-    </div>
-
-    <div class="vh-grid" style="margin-top:16px">
-      ${VH_MODULES.filter(m => m.id !== '7').map(mod => `
-        <div class="vh-block"><h4>${mod.id}. ${escapeHtml(mod.title)}</h4>
-          ${mod.fields.map(f => fieldHtml(mod.id, f)).join('')}
-        </div>`).join('')}
-      <div class="vh-block"><h4>7. 四卡问答预演（第一人称）</h4>
-        ${(vh.fourCards || []).length ? vh.fourCards.map(l => `<div class="vh-field"><span>· ${escapeHtml(l)}</span></div>`).join('') : '<div class="muted">（待补充）</div>'}
-      </div>
-    </div>
-
-    <div class="card" style="margin-top:16px">
-      <div class="card-title">规范验收 · 五问核对</div>
-      <div class="card-sub">五问都能具体回答，才算合格虚拟人</div>
-      <div class="check-list">
-        ${checks.map(c => `<div class="check-item ${c.pass ? 'pass' : ''}"><span>${c.pass ? '✓' : '○'}</span><span>${escapeHtml(c.q)}</span></div>`).join('')}
+    <div class="vh-cgrid">${modHtml}
+      <div class="vh-cblock"><h4>7. 四卡问答预演</h4>
+        ${(vh.fourCards || []).map(l => `<div class="vh-cline">· ${e(l)}</div>`).join('')}
       </div>
     </div>
 
@@ -371,17 +337,17 @@ function renderCards() {
         <button class="q-edit" onclick="removeCard(${i})">删除</button>
       </div>
       <div class="q-text" id="qtext-${i}">${escapeHtml(c.title || c.q)}</div>
-      ${c.title && c.q !== c.title ? `<div style="font-size:13px;color:var(--text2);margin-bottom:8px">${escapeHtml(c.q)}</div>` : ''}
-      ${(c.followups || []).length ? `<ul style="margin:0 0 10px 18px;font-size:12px;color:var(--text3)">${c.followups.map(f => `<li>${escapeHtml(f)}</li>`).join('')}</ul>` : ''}
-      <textarea class="q-input" id="answer-${currentCat}-${i}" placeholder="让虚拟用户回答，或由学员手填 / 修改…" oninput="onAnswerInput(${i}, this.value)">${escapeHtml(slot.answer)}</textarea>
+      ${c.title && c.q !== c.title ? `<div style="font-size:13px;color:var(--text2);margin-bottom:6px">${escapeHtml(c.q)}</div>` : ''}
+      ${(c.followups || []).length ? `<div style="font-size:11px;color:var(--text3);margin-bottom:8px">${c.followups.map(escapeHtml).join(' · ')}</div>` : ''}
+      <textarea class="q-input" id="answer-${currentCat}-${i}" placeholder="虚拟用户回答 / 手填" oninput="onAnswerInput(${i}, this.value)">${escapeHtml(slot.answer)}</textarea>
       <div class="q-tools">
         <span class="q-status" id="status-${currentCat}-${i}">${slot.source ? escapeHtml(slot.source) : '未回答'}</span>
         <div class="actions" style="margin:0">
-          ${c.exampleA ? `<button class="btn btn-sm" onclick="fillExample(${i})">填入示例回答</button>` : ''}
-          <button class="btn btn-sm" onclick="generateOneAnswer(${i})">让虚拟用户回答</button>
+          ${c.exampleA ? `<button class="btn btn-sm" onclick="toggleExample(${i})">看示例</button><button class="btn btn-sm" onclick="fillExample(${i})">填入</button>` : ''}
+          <button class="btn btn-sm btn-primary" onclick="generateOneAnswer(${i})">虚拟用户回答</button>
         </div>
       </div>
-      ${c.exampleA ? `<div class="example-box"><b>示例 · ${escapeHtml(c.dim)}</b><div>Q：${escapeHtml(c.exampleQ || c.q)}</div><div class="ex-a">A：${escapeHtml(c.exampleA)}</div></div>` : ''}
+      ${c.exampleA ? `<div class="example-box" id="example-${currentCat}-${i}" hidden><div class="ex-a">${escapeHtml(c.exampleA)}</div></div>` : ''}
     </div>`;
   }).join('') + '<button class="btn" style="width:100%" onclick="addCard()">+ 添加一张问题卡（每类建议 5–7 张）</button>';
   updateProgress();
@@ -399,6 +365,10 @@ function onAnswerInput(i, val) {
   const st = document.getElementById(`status-${currentCat}-${i}`);
   if (st) st.textContent = slot.source || '未回答';
   updateProgress(); saveState();
+}
+function toggleExample(i) {
+  const el = document.getElementById(`example-${currentCat}-${i}`);
+  if (el) el.hidden = !el.hidden;
 }
 function fillExample(i) {
   const c = cards[currentCat].cards[i], slot = ensureAnswerSlot(currentCat, i);

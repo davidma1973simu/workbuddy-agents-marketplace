@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <title>虚拟人设计舱 · 设计规范 v1 + JTBD + 三类探索</title>
 <style>
 /* ── 独立应用视觉变量 ── */
@@ -79,6 +80,15 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.7; }
 .check-item { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; padding: 8px 10px; background: var(--bg3); border-radius: 6px; color: var(--orange); }
 .check-item.pass { color: var(--green); }
 .portrait-line { font-size: 15px; color: var(--text); font-weight: 600; margin: 10px 0 4px; }
+/* 精简模式：一行一字段，去冗余标题与卡片重量 */
+.vh-compact { padding: 16px 20px; }
+.jtbd-one { margin-top: 10px; padding: 9px 12px; background: var(--bg3); border-left: 3px solid var(--green); border-radius: 6px; font-size: 13px; }
+.jtbd-one b { color: var(--green); margin-right: 6px; }
+.vh-cgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px; }
+.vh-cblock { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 13px; }
+.vh-cblock h4 { font-size: 12px; color: var(--accent2); margin-bottom: 6px; }
+.vh-cfield, .vh-cline { font-size: 12px; line-height: 1.55; color: var(--text2); margin-bottom: 3px; }
+.vh-cfield b { color: var(--text); font-weight: 600; margin-right: 5px; }
 .sample-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }
 .sample-btn { text-align: left; padding: 14px 16px; background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius-sm); transition: .2s; }
 .sample-btn:hover { border-color: var(--accent); }
@@ -150,7 +160,7 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.7; }
   <div class="panel active" id="step-1">
     <div class="card">
       <div class="card-title">给出设计输入</div>
-      <div class="card-sub">AI 按《虚拟人设计规范 v1》产出一位有姓名、年龄、身份、城市与最近一次具体事件的具体的人，并给出TA的具体 JTBD；不通过质量门禁就拒绝输出，绝不降级成万能人设。无 Key 时可直接载入下方内置具体样例。</div>
+      <div class="card-sub">AI 设计一位具体的人 + TA 的具体 JTBD。不达标就拒绝，不套空话模板。</div>
       <div class="row">
         <div><label>创新主题方向</label><input type="text" id="vh-topic" placeholder="例如：社区老年助餐服务" oninput="saveVHInput()"></div>
         <div><label>场景</label><input type="text" id="vh-scene" placeholder="例如：工作日中午到楼下助餐点取餐" oninput="saveVHInput()"></div>
@@ -245,8 +255,8 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.7; }
 </div>
 <div class="toast-wrap" id="toast-wrap"></div>
 
-<script src="js/samples.js"></script>
-<script src="js/spec.js"></script>
-<script src="js/app.js"></script>
+<script src="js/samples.js?v=20261230b"></script>
+<script src="js/spec.js?v=20261230b"></script>
+<script src="js/app.js?v=20261230b"></script>
 </body>
 </html>
