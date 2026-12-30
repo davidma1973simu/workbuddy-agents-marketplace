@@ -42,49 +42,103 @@ function toast(msg, type = '') {
   setTimeout(() => el.remove(), 3400);
 }
 
-// ── 独立 AI 配置 ──
+// ── 独立 AI 配置：仅「模型 + API Key」，端点与模型名由模型自动决定 ──
 function getVPAIConfig() {
   try {
-    const c = JSON.parse(localStorage.getItem(VP_AI_KEY) || '{}');
-    return { enabled: c.enabled || false, provider: c.provider || 'openai', apiKey: c.apiKey || '', model: c.model || 'gpt-4o-mini', endpoint: c.endpoint || '' };
-  } catch (_) { return { enabled: false, provider: 'openai', apiKey: '', model: 'gpt-4o-mini', endpoint: '' }; }
+    return normalizeAIConfig(JSON.parse(localStorage.getItem(VP_AI_KEY) || '{}'));
+  } catch (_) { return normalizeAIConfig({}); }
 }
+
+/** 统一把 HTTP / 网络错误转成可行动提示 */
+function describeAIError(e, provider) {
+  const msg = String(e?.message || e || '未知错误');
+  if (/Failed to fetch|NetworkError|aborted/i.test(msg)) {
+    return `${AI_PROVIDERS[provider].label} 无法连接：检查网络，或确认当前环境可访问 ${AI_PROVIDERS[provider].label} API`;
+  }
+  if (/401/.test(msg)) return 'API 401：Key 无效或已过期，请核对后重试';
+  if (/403/.test(msg)) return 'API 403：Key 无权限，请核对套餐/权限';
+  if (/402/.test(msg)) return 'API 402：账户余额不足，请充值后重试';
+  if (/429/.test(msg)) return 'API 429：请求过于频繁或额度耗尽，请稍后重试';
+  return msg;
+}
+
+/** 最小成本真实连通性测试：max_tokens=8，通过才保存配置 */
+async function testAIConnection(provider, apiKey) {
+  const p = AI_PROVIDERS[provider];
+  if (!p) throw new Error('未知模型');
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20000);
+  try {
+    const r = await fetch(p.endpoint, {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
+      body: JSON.stringify({ model: p.model, messages: [{ role: 'user', content: 'ping' }], max_tokens: 8 })
+    });
+    if (!r.ok) {
+      let detail = '';
+      try { detail = (await r.json())?.error?.message || ''; } catch (_) {}
+      throw new Error(`API ${r.status}${detail ? '：' + detail : ''}`);
+    }
+    const d = await r.json();
+    if (!d?.choices?.[0]?.message?.content) throw new Error('API 返回为空，请检查模型权限');
+  } finally { clearTimeout(timer); }
+}
+
 function callAI(systemPrompt, userPrompt, maxTokens = 2600) {
   const cfg = getVPAIConfig();
   if (!cfg.enabled || !cfg.apiKey) throw new Error('未配置 AI Key');
-  return fetch(cfg.endpoint || 'https://api.openai.com/v1/chat/completions', {
+  return fetch(cfg.endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${cfg.apiKey}` },
     body: JSON.stringify({
-      model: cfg.model || 'gpt-4o-mini',
+      model: cfg.model,
       messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }],
       temperature: 0.7, max_tokens: maxTokens
     })
-  }).then(r => { if (!r.ok) throw new Error(`API ${r.status}`); return r.json(); })
-    .then(d => { const t = d?.choices?.[0]?.message?.content || ''; if (!t) throw new Error('AI 返回为空'); return t; });
+  }).then(r => {
+    if (!r.ok) {
+      return r.text().then(t => {
+        let detail = ''; try { detail = JSON.parse(t)?.error?.message || ''; } catch (_) {}
+        throw new Error(`API ${r.status}${detail ? '：' + detail : ''}`);
+      });
+    }
+    return r.json();
+  }).then(d => { const t = d?.choices?.[0]?.message?.content || ''; if (!t) throw new Error('AI 返回为空'); return t; });
 }
+
 function openAIConfig() {
   const c = getVPAIConfig();
   document.getElementById('ai-provider').value = c.provider;
   document.getElementById('ai-apikey').value = c.apiKey;
-  document.getElementById('ai-model').value = c.model;
-  document.getElementById('ai-endpoint').value = c.endpoint;
-  document.getElementById('ai-endpoint-row').style.display = c.provider === 'compatible' ? 'block' : 'none';
+  document.getElementById('ai-test-status').textContent = '';
+  document.getElementById('ai-submit').disabled = false;
+  document.getElementById('ai-submit').textContent = '完成';
   document.getElementById('ai-modal').style.display = 'flex';
 }
 function closeAIConfig() { document.getElementById('ai-modal').style.display = 'none'; }
-function saveAIConfigUI() {
-  const c = {
-    enabled: true,
-    provider: document.getElementById('ai-provider').value,
-    apiKey: document.getElementById('ai-apikey').value.trim(),
-    model: document.getElementById('ai-model').value.trim() || 'gpt-4o-mini',
-    endpoint: document.getElementById('ai-endpoint').value.trim()
-  };
-  if (!c.apiKey) { toast('请填写 API Key', 'error'); return; }
-  localStorage.setItem(VP_AI_KEY, JSON.stringify(c));
-  closeAIConfig();
-  toast('AI 配置已保存');
+
+/** 点「完成」= 先真连一次 API，成功才保存并关闭；失败给出具体原因，不保存 */
+async function saveAIConfigUI() {
+  const provider = document.getElementById('ai-provider').value;
+  const apiKey = document.getElementById('ai-apikey').value.trim();
+  const status = document.getElementById('ai-test-status');
+  const btn = document.getElementById('ai-submit');
+  if (!apiKey) { status.textContent = '请填写 API Key'; status.className = 'ai-test-status err'; return; }
+  btn.disabled = true; btn.textContent = '测试中…';
+  status.textContent = `正在测试 ${AI_PROVIDERS[provider].label} 连接…`;
+  status.className = 'ai-test-status';
+  try {
+    await testAIConnection(provider, apiKey);
+    localStorage.setItem(VP_AI_KEY, JSON.stringify(normalizeAIConfig({ enabled: true, provider, apiKey })));
+    closeAIConfig();
+    toast(`${AI_PROVIDERS[provider].label} 连接成功，已配置`);
+  } catch (e) {
+    status.textContent = '测试失败：' + describeAIError(e, provider);
+    status.className = 'ai-test-status err';
+  } finally {
+    btn.disabled = false; btn.textContent = '完成';
+  }
 }
 function openSpec() {
   document.getElementById('spec-text').textContent = VH_SPEC_TEXT;
@@ -140,7 +194,7 @@ async function generateVirtualHuman() {
     renderVH();
     toast('具体虚拟人 + JTBD 已生成，5 问与质量门禁通过');
   } catch (e) {
-    renderVHFailure([`AI 调用失败：${e.message}`], '生成失败，已拒绝用空泛模板顶替');
+    renderVHFailure([`AI 调用失败：${describeAIError(e, cfg.provider)}`], '生成失败，已拒绝用空泛模板顶替');
   }
 }
 
@@ -156,7 +210,7 @@ function renderVHFailure(reasons, title = '无法生成合格虚拟人') {
         ${reasons.map(r => `<div class="check-item"><span>!</span><span>${escapeHtml(r)}</span></div>`).join('')}
       </div>
       <div class="actions" style="justify-content:flex-start">
-        <button class="btn btn-sm btn-primary" onclick="openAIConfig()">配置 / 导入 AI Key</button>
+        <button class="btn btn-sm btn-primary" onclick="openAIConfig()">配置 AI Key</button>
         <button class="btn btn-sm" onclick="generateVirtualHuman()">重试生成</button>
       </div>
     </div>
@@ -193,30 +247,6 @@ function loadSample(id) {
   saveState();
   renderVH();
   toast('已载入具体样例虚拟人，学员可直接用三类卡片探索');
-}
-
-/** 从本人浏览器里的 Persona Lab 配置一键复制 Key（仅复制一次到本应用独立存储） */
-function importPersonaLabAI() {
-  let cfg = null;
-  try { cfg = JSON.parse(localStorage.getItem('persona_lab_ai_config_v1') || 'null'); } catch (_) {}
-  if (!cfg || !cfg.apiKey) {
-    toast('未检测到 Persona Lab 的 AI 配置，请手动填写 Key', 'error');
-    return;
-  }
-  const c = {
-    enabled: true,
-    provider: cfg.provider || 'openai',
-    apiKey: cfg.apiKey,
-    model: cfg.model || 'gpt-4o-mini',
-    endpoint: cfg.endpoint || ''
-  };
-  localStorage.setItem(VP_AI_KEY, JSON.stringify(c));
-  document.getElementById('ai-provider').value = c.provider;
-  document.getElementById('ai-apikey').value = c.apiKey;
-  document.getElementById('ai-model').value = c.model;
-  document.getElementById('ai-endpoint').value = c.endpoint;
-  document.getElementById('ai-endpoint-row').style.display = c.provider === 'compatible' ? 'block' : 'none';
-  toast('已导入 AI 配置，可生成自定义虚拟人');
 }
 
 /**

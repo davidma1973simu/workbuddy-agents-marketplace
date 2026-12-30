@@ -188,4 +188,29 @@ test('index.html 覆盖 app.js 引用的全部 id，且不依赖 Persona Lab 文
   assert.ok(!html.includes('persona-lab') && !js.includes('persona-lab'), '不应引用 Persona Lab 文件/页面');
 });
 
+// 10. AI 设置：只有两个模型 + Key，端点/模型名固定绑定，点完成即测试后保存
+test('AI 设置仅含模型与 Key，DeepSeek/OpenAI 端点固定绑定，旧配置自动归一', () => {
+  assert.deepStrictEqual(Object.keys(S.AI_PROVIDERS), ['deepseek', 'openai']);
+  assert.strictEqual(S.AI_PROVIDERS.deepseek.endpoint, 'https://api.deepseek.com/v1/chat/completions');
+  assert.strictEqual(S.AI_PROVIDERS.deepseek.model, 'deepseek-chat');
+  assert.strictEqual(S.AI_PROVIDERS.openai.endpoint, 'https://api.openai.com/v1/chat/completions');
+  assert.strictEqual(S.AI_PROVIDERS.openai.model, 'gpt-4o-mini');
+  const legacy = S.normalizeAIConfig({ enabled: true, provider: 'compatible', apiKey: 'sk-x', model: 'gpt-4o-mini', endpoint: '' });
+  assert.strictEqual(legacy.provider, 'openai');
+  assert.strictEqual(legacy.endpoint, S.AI_PROVIDERS.openai.endpoint);
+  const ds = S.normalizeAIConfig({ enabled: true, provider: 'deepseek', apiKey: 'sk-y' });
+  assert.strictEqual(ds.model, 'deepseek-chat');
+  assert.strictEqual(ds.endpoint, S.AI_PROVIDERS.deepseek.endpoint);
+
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const modal = html.slice(html.indexOf('id="ai-modal"'), html.indexOf('id="toast-wrap"'));
+  assert.ok(modal.includes('id="ai-provider"') && modal.includes('id="ai-apikey"') && modal.includes('id="ai-submit"'));
+  assert.ok(!modal.includes('ai-model') && !modal.includes('ai-endpoint') && !modal.includes('importPersonaLabAI'));
+  assert.ok(/onclick="saveAIConfigUI\(\)">完成<\/button>/.test(modal));
+
+  const js = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  assert.ok(js.includes('await testAIConnection(provider, apiKey)'), '点完成必须先真连测试');
+  assert.ok(js.indexOf('testAIConnection(provider, apiKey)') < js.indexOf('localStorage.setItem(VP_AI_KEY'), '测试通过才写入配置');
+});
+
 console.log(`全部 ${passed} 项断言通过`);

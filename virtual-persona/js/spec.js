@@ -535,16 +535,35 @@ function buildLocalPersona(vh, input, allAnswers) {
   };
 }
 
+// ── AI 模型二选一：端点与模型名固定绑定，用户只需选模型 + 填 Key ──
+const AI_PROVIDERS = {
+  deepseek: { label: 'DeepSeek', endpoint: 'https://api.deepseek.com/v1/chat/completions', model: 'deepseek-chat' },
+  openai:   { label: 'OpenAI',   endpoint: 'https://api.openai.com/v1/chat/completions',   model: 'gpt-4o-mini' }
+};
+
+/** 兼容旧配置（provider='compatible' / 空 endpoint），统一归一到两个固定模型 */
+function normalizeAIConfig(c) {
+  const src = c || {};
+  let provider = src.provider;
+  if (provider === 'compatible' || !AI_PROVIDERS[provider]) {
+    provider = /deepseek/i.test((src.endpoint || '') + (src.model || '')) ? 'deepseek' : 'openai';
+  }
+  const p = AI_PROVIDERS[provider];
+  return { enabled: Boolean(src.enabled), provider, apiKey: src.apiKey || '', model: p.model, endpoint: p.endpoint };
+}
+
 // 浏览器与 Node 双环境导出
 if (typeof window !== 'undefined') Object.assign(window, {
   VH_SPEC_TEXT, VH_MODULES, EXPLORE_CARDS, PERSONA_SECTIONS,
   stripCodeFence, parseAIAnswerList, parseAIPersona, parseVirtualHuman,
   personaToMarkdown, virtualHumanToMarkdown, buildJTBD, checkFiveQuestions,
-  checkVHQuality, VH_BANNED_PHRASES, buildLocalAnswer, buildLocalPersona
+  checkVHQuality, VH_BANNED_PHRASES, buildLocalAnswer, buildLocalPersona,
+  AI_PROVIDERS, normalizeAIConfig
 });
 if (typeof module !== 'undefined' && module.exports) module.exports = {
   VH_SPEC_TEXT, VH_MODULES, EXPLORE_CARDS, PERSONA_SECTIONS,
   stripCodeFence, parseAIAnswerList, parseAIPersona, parseVirtualHuman,
   personaToMarkdown, virtualHumanToMarkdown, buildJTBD, checkFiveQuestions,
-  checkVHQuality, VH_BANNED_PHRASES, buildLocalAnswer, buildLocalPersona
+  checkVHQuality, VH_BANNED_PHRASES, buildLocalAnswer, buildLocalPersona,
+  AI_PROVIDERS, normalizeAIConfig
 };
