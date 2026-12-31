@@ -213,4 +213,59 @@ test('AI 设置仅含模型与 Key，DeepSeek/OpenAI 端点固定绑定，旧配
   assert.ok(js.indexOf('testAIConnection(provider, apiKey)') < js.indexOf('localStorage.setItem(VP_AI_KEY'), '测试通过才写入配置');
 });
 
+// 11. 五步流程：Step 1 只生成虚拟人，JTBD 在 Step 4 探索、Step 5 汇总
+test('顶部为 5 步流程，按钮「生成虚拟人」，Step 1 不提前产出 JTBD', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const labels = [...html.matchAll(/<div class="step[^"]*" data-step="\d"[^>]*><span class="num">\d<\/span><span>([^<]+)<\/span>/g)].map(m => m[1]);
+  assert.deepStrictEqual(labels, ['AI 设计虚拟人', '学员对虚拟人探索', '汇总产出 Persona', '对虚拟人 JTBD 探索', '汇总产出 JTBD']);
+  for (let i = 1; i <= 5; i++) assert.ok(html.includes(`id="step-${i}"`), '缺少 step-' + i);
+  assert.ok(html.includes('onclick="generateVirtualHuman()">生成虚拟人</button>'));
+  assert.ok(!html.includes('生成虚拟人 + JTBD'));
+  const js = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  const step1 = js.slice(js.indexOf('function renderVH()'), js.indexOf('function clearVirtualHuman()'));
+  assert.ok(!step1.includes('buildJTBD') && !step1.includes('导出 JTBD'), 'Step 1 不应提前渲染 JTBD');
+  const go = js.slice(js.indexOf('function goStep('), js.indexOf('function switchCat('));
+  assert.ok(go.includes('n === 3') && go.includes('n === 5') && go.includes("cardMode = (n === 4 || n === 5) ? 'jtbd' : 'explore'"));
+});
+
+// 12. JTBD 探索卡片：5 类、首卡示例、回答取自具体虚拟人字段
+test('JTBD 探索卡片覆盖 5 类且本地回答绑定具体虚拟人', () => {
+  assert.deepStrictEqual(Object.keys(S.JTBD_EXPLORE_CARDS), ['task', 'functional', 'social', 'emotional', 'constraints']);
+  Object.values(S.JTBD_EXPLORE_CARDS).forEach(cat => {
+    assert.ok(cat.cards.length >= 4 && cat.cards.length <= 7, cat.name + ' 卡片数不合规');
+    assert.ok(cat.cards[0].exampleA, cat.name + ' 首卡缺示例');
+  });
+  const vh = VP_SAMPLES[0];
+  S.JTBD_EXPLORE_CARDS.task.cards.forEach(c => {
+    const a = S.buildLocalJTBDAnswer(c, vh, { topic: vh.topic });
+    assert.ok(a.length > 6 && !a.includes('undefined') && !a.includes('待命名'), '回答不合格：' + a);
+  });
+  assert.ok(S.buildLocalJTBDAnswer(S.JTBD_EXPLORE_CARDS.functional.cards[2], vh, {}).includes('邻居多问一句'));
+});
+
+// 13. Step 5 汇总 JTBD：基于探索证据，Job Statement 绑定具体人名，Markdown 可导出
+test('buildLocalJTBD / parseAIJTBD / jtbdToMarkdown 产出具体 JTBD', () => {
+  const vh = VP_SAMPLES[0];
+  const answers = {};
+  Object.entries(S.JTBD_EXPLORE_CARDS).forEach(([cat, cfg]) => {
+    answers[cat] = cfg.cards.map(c => ({ card: c, answer: S.buildLocalJTBDAnswer(c, vh, { topic: vh.topic }) }));
+  });
+  const j = S.buildLocalJTBD(vh, { topic: vh.topic }, answers);
+  assert.ok(j.statement.startsWith('作为周慧兰'), 'Job Statement 未绑定具体人名');
+  assert.ok(j.functional.failureCost && j.social.audience && j.emotional.identity && j.constraints.switchCondition);
+  const md = S.jtbdToMarkdown(j);
+  assert.ok(md.includes('## Job Statement') && md.includes('## 功能性任务') && md.includes('## 约束与权衡'));
+  const parsed = S.parseAIJTBD('```json\n' + JSON.stringify(j) + '\n```');
+  assert.strictEqual(parsed.statement, j.statement);
+  const mdOut = S.parseAIJTBD('## Job Statement\n作为周慧兰，当周三中午时，我想吃口热饭。\n\n## 功能性任务\n- 失败代价：回家凑合');
+  assert.ok(mdOut.statement.includes('周慧兰') && mdOut.functional['失败代价'] === '回家凑合');
+});
+
+// 14. 质量门禁放行正常 AI 事件（有具体时间/动作但无数字），回归截图误拒
+test('checkVHQuality 放行带具体时间或动作但无数字的 AI 事件', () => {
+  const vh = JSON.parse(JSON.stringify(VP_SAMPLES[0]));
+  vh.modules['1']['最近一次具体事件'] = '上周三中午到助餐点，她先问工作人员能不能只打半份饭';
+  assert.deepStrictEqual(S.checkVHQuality(vh), { pass: true, reasons: [] });
+});
+
 console.log(`全部 ${passed} 项断言通过`);

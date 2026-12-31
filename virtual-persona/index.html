@@ -27,8 +27,8 @@ nav { height: 58px; background: var(--bg2); border-bottom: 1px solid var(--borde
 .nav-btn:hover { color: var(--text); border-color: var(--accent); }
 
 .wrap { max-width: 1120px; margin: 0 auto; padding: 26px 24px 72px; }
-.stepper { display: flex; gap: 10px; margin-bottom: 24px; }
-.step { flex: 1; padding: 12px 16px; background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-sm); display: flex; align-items: center; gap: 10px; color: var(--text3); cursor: pointer; transition: .2s; }
+.stepper { display: flex; gap: 8px; margin-bottom: 24px; flex-wrap: wrap; }
+.step { flex: 1 1 170px; padding: 10px 12px; font-size: 13px; background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-sm); display: flex; align-items: center; gap: 8px; color: var(--text3); cursor: pointer; transition: .2s; }
 .step .num { width: 26px; height: 26px; border-radius: 50%; background: var(--bg3); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; flex-shrink: 0; }
 .step.active { border-color: var(--accent); color: var(--text); }
 .step.active .num { background: var(--accent); color: #fff; }
@@ -153,16 +153,18 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.7; }
 
 <div class="wrap">
   <div class="stepper">
-    <div class="step active" data-step="1" onclick="goStep(1)"><span class="num">1</span><span>AI 设计虚拟人 + JTBD</span></div>
-    <div class="step" data-step="2" onclick="goStep(2)"><span class="num">2</span><span>学员用三类卡片探索</span></div>
-    <div class="step" data-step="3" onclick="goStep(3)"><span class="num">3</span><span>汇总标准 Persona</span></div>
+    <div class="step active" data-step="1" onclick="goStep(1)"><span class="num">1</span><span>AI 设计虚拟人</span></div>
+    <div class="step" data-step="2" onclick="goStep(2)"><span class="num">2</span><span>学员对虚拟人探索</span></div>
+    <div class="step" data-step="3" onclick="goStep(3)"><span class="num">3</span><span>汇总产出 Persona</span></div>
+    <div class="step" data-step="4" onclick="goStep(4)"><span class="num">4</span><span>对虚拟人 JTBD 探索</span></div>
+    <div class="step" data-step="5" onclick="goStep(5)"><span class="num">5</span><span>汇总产出 JTBD</span></div>
   </div>
 
   <!-- STEP 1 -->
   <div class="panel active" id="step-1">
     <div class="card">
       <div class="card-title">给出设计输入</div>
-      <div class="card-sub">AI 设计一位具体的人 + TA 的具体 JTBD。不达标就拒绝，不套空话模板。</div>
+      <div class="card-sub">AI 只设计一位具体的人。JTBD 在 Step 4 探索、Step 5 汇总产出，不在这里提前生成。</div>
       <div class="row">
         <div><label>创新主题方向</label><input type="text" id="vh-topic" placeholder="例如：社区老年助餐服务" oninput="saveVHInput()"></div>
         <div><label>场景</label><input type="text" id="vh-scene" placeholder="例如：工作日中午到楼下助餐点取餐" oninput="saveVHInput()"></div>
@@ -170,7 +172,7 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.7; }
       <div style="margin-top:12px"><label>挑战 / 问题</label><textarea id="vh-challenge" placeholder="例如：独居老人不愿使用助餐服务，怕被当成需要照顾的人、怕排队和麻烦别人" oninput="saveVHInput()"></textarea></div>
       <div style="margin-top:12px"><label>画像素材（可选：已有角色、访谈纪要、观察片段、图片描述）</label><textarea id="vh-material" placeholder="有真实素材时粘贴在这里；没有也能生成，但置信度会标为低、证据标为待验证" oninput="saveVHInput()"></textarea></div>
       <div class="actions" style="justify-content:flex-end">
-        <button class="btn btn-primary" onclick="generateVirtualHuman()">生成虚拟人 + JTBD</button>
+        <button class="btn btn-primary" onclick="generateVirtualHuman()">生成虚拟人</button>
       </div>
     </div>
 
@@ -195,7 +197,7 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.7; }
       <div class="muted" id="progress-text"></div>
     </div>
 
-    <div class="cat-tabs">
+    <div class="cat-tabs" id="cat-tabs">
       <button class="cat-tab active" data-cat="interview" onclick="switchCat('interview')"><span class="dot"></span>1 询问 · 所思所想 + VCS</button>
       <button class="cat-tab" data-cat="observe" onclick="switchCat('observe')"><span class="dot"></span>2 观察 · 所表所达</button>
       <button class="cat-tab" data-cat="experience" onclick="switchCat('experience')"><span class="dot"></span>3 体验 · 所思所想 × 所表所达</button>
@@ -205,7 +207,7 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.7; }
 
     <div class="actions" style="justify-content:space-between;margin-top:20px">
       <button class="btn" onclick="goStep(1)">← 返回虚拟人</button>
-      <button class="btn btn-primary" onclick="goStep(3)">汇总生成标准 Persona →</button>
+      <button class="btn btn-primary" onclick="goStep(3)">汇总产出 Persona →</button>
     </div>
   </div>
 
@@ -217,6 +219,41 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.7; }
       <div class="actions" style="margin:0">
         <button class="btn" onclick="copyPersona()">复制 Markdown</button>
         <button class="btn" onclick="downloadPersona()">下载 .md</button>
+        <button class="btn btn-primary" onclick="goStep(4)">进入 JTBD 探索 →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 4：对虚拟人 JTBD 探索 -->
+  <div class="panel" id="step-4">
+    <div class="card" style="padding:16px 20px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <div><span id="jtbd-explore-who" style="font-weight:700"></span> <span class="muted" id="jtbd-explore-topic"></span></div>
+        <div class="actions" style="margin:0">
+          <button class="btn btn-sm" onclick="resetJTBDAnswers()">清空回答</button>
+          <button class="btn btn-sm btn-primary" onclick="generateAllJTBDAnswers()">让虚拟用户回答全部卡片</button>
+        </div>
+      </div>
+      <div class="progress-bar"><div class="progress-fill" id="jtbd-progress-fill"></div></div>
+      <div class="muted" id="jtbd-progress-text"></div>
+    </div>
+    <div class="cat-tabs" id="jtbd-cat-tabs"></div>
+    <div id="jtbd-cat-desc" class="muted" style="margin-bottom:12px"></div>
+    <div id="jtbd-cards-list"></div>
+    <div class="actions" style="justify-content:space-between;margin-top:20px">
+      <button class="btn" onclick="goStep(3)">← 返回 Persona</button>
+      <button class="btn btn-primary" onclick="goStep(5)">汇总产出 JTBD →</button>
+    </div>
+  </div>
+
+  <!-- STEP 5：汇总产出 JTBD -->
+  <div class="panel" id="step-5">
+    <div class="persona-out" id="jtbd-output"></div>
+    <div class="actions" style="justify-content:space-between">
+      <button class="btn" onclick="goStep(4)">← 返回调整 JTBD 探索回答</button>
+      <div class="actions" style="margin:0">
+        <button class="btn" onclick="copyJTBDResult()">复制 Markdown</button>
+        <button class="btn btn-primary" onclick="downloadJTBDResult()">下载 .md</button>
       </div>
     </div>
   </div>
@@ -253,8 +290,8 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.7; }
 </div>
 <div class="toast-wrap" id="toast-wrap"></div>
 
-<script src="js/samples.js?v=20261230c"></script>
-<script src="js/spec.js?v=20261230c"></script>
-<script src="js/app.js?v=20261230c"></script>
+<script src="js/samples.js?v=20261230d"></script>
+<script src="js/spec.js?v=20261230d"></script>
+<script src="js/app.js?v=20261230d"></script>
 </body>
 </html>

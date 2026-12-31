@@ -7,13 +7,21 @@
  *   学员 → 只用三类探索卡片（询问 VCS / 观察 / 体验）提问、记录，不填人物设定
  */
 
-const VP_STATE_KEY  = 'vp_state_v1';
-const VP_CARDS_KEY  = 'vp_cards_v1';
-const VP_AI_KEY     = 'vp_ai_config_v1';
+const VP_STATE_KEY       = 'vp_state_v1';
+const VP_CARDS_KEY       = 'vp_cards_v1';
+const VP_JTBD_CARDS_KEY  = 'vp_jtbd_cards_v1';
+const VP_AI_KEY          = 'vp_ai_config_v1';
 
-let state = { vhInput: { topic: '', scene: '', challenge: '', material: '' }, virtualHuman: null, vhSource: '', answers: {}, finalPersona: null, finalSource: '' };
+let state = {
+  vhInput: { topic: '', scene: '', challenge: '', material: '' },
+  virtualHuman: null, vhSource: '', answers: {}, finalPersona: null, finalSource: '',
+  jtbdAnswers: {}, finalJTBD: null, finalJTBDSource: ''
+};
 let cards = loadCards();
 let currentCat = 'interview';
+let jtbdCards = loadJTBDCards();
+let currentJtbdCat = 'task';
+let cardMode = 'explore'; // explore = Step 2 三类卡片；jtbd = Step 4 JTBD 探索卡片
 
 // ── 存储 ──
 function loadCards() {
@@ -24,6 +32,27 @@ function loadCards() {
   return JSON.parse(JSON.stringify(EXPLORE_CARDS));
 }
 function saveCards() { localStorage.setItem(VP_CARDS_KEY, JSON.stringify(cards)); }
+function loadJTBDCards() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(VP_JTBD_CARDS_KEY) || 'null');
+    if (saved && saved.task && saved.functional && saved.social && saved.emotional && saved.constraints) return saved;
+  } catch (_) {}
+  return JSON.parse(JSON.stringify(JTBD_EXPLORE_CARDS));
+}
+function saveJTBDCards() { localStorage.setItem(VP_JTBD_CARDS_KEY, JSON.stringify(jtbdCards)); }
+
+/** 统一取当前卡片模式的配置，避免 Step 2 与 Step 4 重复两套交互代码 */
+function cardStore() {
+  return cardMode === 'jtbd'
+    ? { cards: jtbdCards, answers: state.jtbdAnswers, cat: currentJtbdCat,
+        tabs: 'jtbd-cat-tabs', desc: 'jtbd-cat-desc', list: 'jtbd-cards-list',
+        fill: 'jtbd-progress-fill', ptext: 'jtbd-progress-text', who: 'jtbd-explore-who', topic: 'jtbd-explore-topic',
+        persist: saveJTBDCards, isJTBD: true }
+    : { cards: cards, answers: state.answers, cat: currentCat,
+        tabs: 'cat-tabs', desc: 'cat-desc', list: 'cards-list',
+        fill: 'progress-fill', ptext: 'progress-text', who: 'explore-who', topic: 'explore-topic',
+        persist: saveCards, isJTBD: false };
+}
 function loadState() {
   try {
     const s = JSON.parse(localStorage.getItem(VP_STATE_KEY) || 'null');
@@ -171,16 +200,25 @@ async function generateVirtualHuman() {
     return;
   }
   const out = document.getElementById('vh-output');
-  out.innerHTML = '<div class="card muted">正在按《虚拟人设计规范 v1》设计一位具体的人，并产出TA的具体 JTBD…</div>';
+  out.innerHTML = '<div class="card muted">正在按《虚拟人设计规范 v1》设计一位具体的人…</div>';
+
+  const basePrompt = VH_SPEC_TEXT + '\n\n【输出要求】严格使用规范第二节的输出模板，不得增删核心字段；名称行写明「具体姓名（年龄 · 职业/身份 · 城市）」；除「最近一次具体事件」外每个字段只写 1 句、≤20 字；「最近一次具体事件」写 1 句 20–35 字，必须带可核对的时间、数字或具体动作（例：上周三11:40排了8个人，先问能不能只打半份）；全文 ≤900 字；只聚焦一个具体场景、一个具体挑战、最近一次具体事件；标注证据类型与置信度；不要输出模板外的解释文字。';
+  const userPrompt = `[创新主题方向]：${inp.topic}\n[场景]：${inp.scene}\n[挑战/问题]：${inp.challenge}\n[画像素材]：${inp.material || '无，请标注事实为无、推断与待验证，并降低置信度；但仍必须设计出一个具体姓名/年龄/身份/城市、有具体时间与动作的人，不得写成万能人设'}\n\n请输出完整的虚拟人规范模板。`;
 
   try {
-    const text = await callAI(
-      VH_SPEC_TEXT + '\n\n【输出要求】严格使用规范第二节的输出模板，不得增删核心字段；名称行写明「具体姓名（年龄 · 职业/身份 · 城市）」；每个字段只写 1 句、不超过 20 字的具体口语短句，全文总字数控制在 900 字以内；只聚焦一个具体场景、一个具体挑战、最近一次具体事件；标注证据类型与置信度；不要输出模板外的解释文字。',
-      `[创新主题方向]：${inp.topic}\n[场景]：${inp.scene}\n[挑战/问题]：${inp.challenge}\n[画像素材]：${inp.material || '无，请标注事实为无、推断与待验证，并降低置信度；但仍必须设计出一个具体姓名/年龄/身份/城市、有具体时间与动作的人，不得写成万能人设'}\n\n请输出完整的虚拟人规范模板。`,
-      3600
-    );
-    const vh = parseVirtualHuman(text);
-    const quality = checkVHQuality(vh);
+    let vh = null, quality = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const correction = attempt
+        ? '\n\n【上一轮需修正】「最近一次具体事件」必须写出可核对的具体时间、数字或动作，例如「上周三11:40在助餐点排了8个人，先问能不能只打半份」，不要写成抽象概括。其余字段保持不变。'
+        : '';
+      const text = await callAI(basePrompt + correction, userPrompt, 3600);
+      vh = parseVirtualHuman(text);
+      quality = checkVHQuality(vh);
+      if (quality.pass) break;
+      // 只差细节时自动纠正重试一次；命中空话/5 问未过则直接拒绝，不浪费调用
+      const onlyDetailGap = quality.reasons.every(r => r.includes('最近一次具体事件') || r.includes('文字量超标'));
+      if (!onlyDetailGap) break;
+    }
     if (!quality.pass) {
       renderVHFailure(quality.reasons, 'AI 输出未通过质量门禁，已拒绝采用（不降级成万能人设）');
       return;
@@ -189,10 +227,12 @@ async function generateVirtualHuman() {
     state.virtualHuman = vh;
     state.vhSource = 'ai';
     state.answers = {};       // 换了虚拟人，旧探索回答作废
+    state.jtbdAnswers = {};
     state.finalPersona = null;
+    state.finalJTBD = null;
     saveState();
     renderVH();
-    toast('具体虚拟人 + JTBD 已生成，5 问与质量门禁通过');
+    toast('具体虚拟人已生成，5 问与质量门禁通过');
   } catch (e) {
     renderVHFailure([`AI 调用失败：${describeAIError(e, cfg.provider)}`], '生成失败，已拒绝用空泛模板顶替');
   }
@@ -239,7 +279,9 @@ function loadSample(id) {
   state.virtualHuman = JSON.parse(JSON.stringify(s));
   state.vhSource = 'sample';
   state.answers = {};
+  state.jtbdAnswers = {};
   state.finalPersona = null;
+  state.finalJTBD = null;
   ['vh-topic', 'vh-scene', 'vh-challenge', 'vh-material'].forEach((elId, i) => {
     const el = document.getElementById(elId);
     if (el) el.value = [s.topic, s.scene, s.challenge, ''][i];
@@ -260,7 +302,6 @@ function renderVH() {
   const conf = vh.confidence || '待验证';
   const badgeClass = conf === '高' ? 'high' : conf === '中' ? 'mid' : 'low';
   const checks = checkFiveQuestions(vh);
-  const jtbd = buildJTBD(vh);
   const p = vh.portrait || {};
   const e = s => escapeHtml(s);
 
@@ -280,10 +321,8 @@ function renderVH() {
       </div>
       <div class="portrait-line">${[p.age, p.occupation, p.city].filter(Boolean).map(e).join(' · ')}</div>
       <div class="muted" style="margin-top:2px">${e(p.oneLine || '')}　「${e(p.quote || '')}」</div>
-      <div class="jtbd-one"><b>JTBD</b> ${e(jtbd.statement)}</div>
       <div class="actions" style="margin-top:10px">
         <button class="btn btn-sm" onclick="exportVH()">导出虚拟人</button>
-        <button class="btn btn-sm btn-primary" onclick="exportJTBD()">导出 JTBD</button>
         <button class="btn btn-sm" onclick="clearVirtualHuman()">换一位</button>
       </div>
     </div>
@@ -301,7 +340,9 @@ function clearVirtualHuman() {
   state.virtualHuman = null;
   state.vhSource = '';
   state.answers = {};
+  state.jtbdAnswers = {};
   state.finalPersona = null;
+  state.finalJTBD = null;
   saveState();
   renderVH();
   toast('已清除当前虚拟人，可载入样例或重新生成');
@@ -316,20 +357,13 @@ function downloadText(filename, text) {
   URL.revokeObjectURL(a.href);
 }
 function exportVH() { if (!state.virtualHuman) return; downloadText(`虚拟人-${(state.virtualHuman.name || '未命名').replace(/[\\/:*?"<>|]/g, '')}.md`, virtualHumanToMarkdown(state.virtualHuman)); }
-function exportJTBD() {
-  if (!state.virtualHuman) return;
-  const j = buildJTBD(state.virtualHuman);
-  const lines = [`# JTBD · ${state.virtualHuman.name || '虚拟人'}`, '', '## Job Statement', j.statement, ''];
-  const block = (title, obj) => { lines.push('## ' + title); Object.entries(obj).forEach(([k,v]) => { if (v) lines.push(`- ${k}：${v}`); }); lines.push(''); };
-  lines.push('## 情境'); j.situation.forEach(s => lines.push('- ' + s)); lines.push('');
-  block('功能性任务', j.functional); block('社会情感任务', j.social); block('个人情感任务', j.emotional); block('约束与权衡', j.constraints);
-  downloadText(`JTBD-${(state.virtualHuman.name || '未命名').replace(/[\\/:*?"<>|]/g, '')}.md`, lines.join('\n'));
-}
 
-// ── Step 2：学员三类卡片探索 ──
+// ── Step 2 / Step 4：通用卡片探索（Step 2 三类卡片；Step 4 JTBD 探索卡片）──
 function goStep(n) {
   if (n >= 2 && !state.virtualHuman) { toast('请先让 AI 设计一位虚拟人', 'error'); goStep(1); return; }
+  cardMode = (n === 4 || n === 5) ? 'jtbd' : 'explore';
   if (n === 3) renderFinalPersona();
+  if (n === 5) renderFinalJTBD();
   document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
   document.getElementById('step-' + n).classList.add('active');
   document.querySelectorAll('.step').forEach(s => {
@@ -337,28 +371,36 @@ function goStep(n) {
     s.classList.toggle('active', i === n);
     s.classList.toggle('done', i < n);
   });
-  if (n === 2) renderCards();
+  if (n === 2 || n === 4) renderCards();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 function switchCat(cat) {
-  currentCat = cat;
-  document.querySelectorAll('.cat-tab').forEach(b => b.classList.toggle('active', b.dataset.cat === cat));
+  const st = cardStore();
+  if (cardMode === 'jtbd') currentJtbdCat = cat; else currentCat = cat;
   renderCards();
 }
 function ensureAnswerSlot(cat, idx) {
-  if (!state.answers[cat]) state.answers[cat] = [];
-  if (!state.answers[cat][idx]) state.answers[cat][idx] = { card: cards[cat].cards[idx], answer: '', source: '' };
-  state.answers[cat][idx].card = cards[cat].cards[idx];
-  return state.answers[cat][idx];
+  const st = cardStore();
+  if (!st.answers[cat]) st.answers[cat] = [];
+  if (!st.answers[cat][idx]) st.answers[cat][idx] = { card: st.cards[cat].cards[idx], answer: '', source: '' };
+  st.answers[cat][idx].card = st.cards[cat].cards[idx];
+  return st.answers[cat][idx];
+}
+function renderCatTabs(st) {
+  document.getElementById(st.tabs).innerHTML = Object.entries(st.cards).map(([key, cfg]) =>
+    `<button class="cat-tab ${key === st.cat ? 'active' : ''}" data-cat="${key}" onclick="switchCat('${key}')"><span class="dot"></span>${escapeHtml(cfg.name)}</button>`
+  ).join('');
 }
 function renderCards() {
-  const cfg = cards[currentCat];
-  document.getElementById('cat-desc').textContent = cfg.subtitle;
-  document.getElementById('explore-who').textContent = state.virtualHuman?.name || '未设计虚拟人';
-  document.getElementById('explore-topic').textContent = state.vhInput?.topic ? `· 主题：${state.vhInput.topic}` : '';
-  document.getElementById('cards-list').innerHTML = cfg.cards.map((c, i) => {
-    const slot = ensureAnswerSlot(currentCat, i);
-    return `<div class="qcard" data-cat="${currentCat}">
+  const st = cardStore();
+  const cfg = st.cards[st.cat];
+  renderCatTabs(st);
+  document.getElementById(st.desc).textContent = cfg.subtitle;
+  document.getElementById(st.who).textContent = state.virtualHuman?.name || '未设计虚拟人';
+  document.getElementById(st.topic).textContent = state.vhInput?.topic ? `· 主题：${state.vhInput.topic}` : '';
+  document.getElementById(st.list).innerHTML = cfg.cards.map((c, i) => {
+    const slot = ensureAnswerSlot(st.cat, i);
+    return `<div class="qcard" data-cat="${st.cat}">
       <div class="qcard-head">
         <span class="qid">${String(i + 1).padStart(2, '0')}</span>
         <span class="qdim">${escapeHtml(c.dim || '探索')}</span>
@@ -369,109 +411,119 @@ function renderCards() {
       <div class="q-text" id="qtext-${i}">${escapeHtml(c.title || c.q)}</div>
       ${c.title && c.q !== c.title ? `<div style="font-size:13px;color:var(--text2);margin-bottom:6px">${escapeHtml(c.q)}</div>` : ''}
       ${(c.followups || []).length ? `<div style="font-size:11px;color:var(--text3);margin-bottom:8px">${c.followups.map(escapeHtml).join(' · ')}</div>` : ''}
-      <textarea class="q-input" id="answer-${currentCat}-${i}" placeholder="虚拟用户回答 / 手填" oninput="onAnswerInput(${i}, this.value)">${escapeHtml(slot.answer)}</textarea>
+      <textarea class="q-input" id="answer-${st.cat}-${i}" placeholder="虚拟用户回答 / 手填" oninput="onAnswerInput(${i}, this.value)">${escapeHtml(slot.answer)}</textarea>
       <div class="q-tools">
-        <span class="q-status" id="status-${currentCat}-${i}">${slot.source ? escapeHtml(slot.source) : '未回答'}</span>
+        <span class="q-status" id="status-${st.cat}-${i}">${slot.source ? escapeHtml(slot.source) : '未回答'}</span>
         <div class="actions" style="margin:0">
           ${c.exampleA ? `<button class="btn btn-sm" onclick="toggleExample(${i})">看示例</button><button class="btn btn-sm" onclick="fillExample(${i})">填入</button>` : ''}
           <button class="btn btn-sm btn-primary" onclick="generateOneAnswer(${i})">虚拟用户回答</button>
         </div>
       </div>
-      ${c.exampleA ? `<div class="example-box" id="example-${currentCat}-${i}" hidden><div class="ex-a">${escapeHtml(c.exampleA)}</div></div>` : ''}
+      ${c.exampleA ? `<div class="example-box" id="example-${st.cat}-${i}" hidden><div class="ex-a">${escapeHtml(c.exampleA)}</div></div>` : ''}
     </div>`;
   }).join('') + '<button class="btn" style="width:100%" onclick="addCard()">+ 添加一张问题卡（每类建议 5–7 张）</button>';
   updateProgress();
   saveState();
 }
 function updateProgress() {
+  const st = cardStore();
   let total = 0, done = 0;
-  Object.keys(cards).forEach(cat => cards[cat].cards.forEach((_, i) => { total++; if ((state.answers[cat]?.[i]?.answer || '').trim()) done++; }));
-  document.getElementById('progress-fill').style.width = `${total ? Math.round(done / total * 100) : 0}%`;
-  document.getElementById('progress-text').textContent = `已完成 ${done} / ${total} 张卡片`;
+  Object.keys(st.cards).forEach(cat => st.cards[cat].cards.forEach((_, i) => { total++; if ((st.answers[cat]?.[i]?.answer || '').trim()) done++; }));
+  document.getElementById(st.fill).style.width = `${total ? Math.round(done / total * 100) : 0}%`;
+  document.getElementById(st.ptext).textContent = `已完成 ${done} / ${total} 张卡片`;
 }
 function onAnswerInput(i, val) {
-  const slot = ensureAnswerSlot(currentCat, i);
+  const st = cardStore(), slot = ensureAnswerSlot(st.cat, i);
   slot.answer = val; slot.source = val ? '手填 · 已保存' : '';
-  const st = document.getElementById(`status-${currentCat}-${i}`);
-  if (st) st.textContent = slot.source || '未回答';
+  const el = document.getElementById(`status-${st.cat}-${i}`);
+  if (el) el.textContent = slot.source || '未回答';
   updateProgress(); saveState();
 }
 function toggleExample(i) {
-  const el = document.getElementById(`example-${currentCat}-${i}`);
+  const st = cardStore(), el = document.getElementById(`example-${st.cat}-${i}`);
   if (el) el.hidden = !el.hidden;
 }
 function fillExample(i) {
-  const c = cards[currentCat].cards[i], slot = ensureAnswerSlot(currentCat, i);
+  const st = cardStore(), c = st.cards[st.cat].cards[i], slot = ensureAnswerSlot(st.cat, i);
   slot.answer = c.exampleA; slot.source = '示例回答 · 可编辑';
-  const el = document.getElementById(`answer-${currentCat}-${i}`);
+  const el = document.getElementById(`answer-${st.cat}-${i}`);
   if (el) el.value = slot.answer;
-  const st = document.getElementById(`status-${currentCat}-${i}`);
-  if (st) st.textContent = slot.source;
+  const status = document.getElementById(`status-${st.cat}-${i}`);
+  if (status) status.textContent = slot.source;
   updateProgress(); saveState();
 }
 function editCardQuestion(i) {
-  const c = cards[currentCat].cards[i];
+  const st = cardStore(), c = st.cards[st.cat].cards[i];
   const next = prompt('修改这张卡片的问题：', c.q);
   if (next === null || !next.trim()) return;
-  c.q = next.trim(); ensureAnswerSlot(currentCat, i).card = { ...c };
-  saveCards(); saveState(); renderCards();
+  c.q = next.trim(); ensureAnswerSlot(st.cat, i).card = { ...c };
+  st.persist(); saveState(); renderCards();
 }
 function addCard() {
-  if (cards[currentCat].cards.length >= 10) { toast('单类最多 10 张卡片', 'error'); return; }
+  const st = cardStore();
+  if (st.cards[st.cat].cards.length >= 10) { toast('单类最多 10 张卡片', 'error'); return; }
   const q = prompt('新问题卡片内容：');
   if (!q || !q.trim()) return;
-  cards[currentCat].cards.push({ dim: '自定义', title: q.trim(), q: q.trim(), followups: [] });
-  saveCards(); saveState(); renderCards();
+  st.cards[st.cat].cards.push({ dim: '自定义', title: q.trim(), q: q.trim(), followups: [] });
+  st.persist(); saveState(); renderCards();
 }
 function removeCard(i) {
-  if (cards[currentCat].cards.length <= 1) { toast('至少保留 1 张卡片', 'error'); return; }
+  const st = cardStore();
+  if (st.cards[st.cat].cards.length <= 1) { toast('至少保留 1 张卡片', 'error'); return; }
   if (!confirm('删除这张问题卡片？')) return;
-  cards[currentCat].cards.splice(i, 1);
-  state.answers[currentCat] = (state.answers[currentCat] || []).filter((_, idx) => idx !== i);
-  for (let k = i; k < cards[currentCat].cards.length; k++) {
-    const old = state.answers[currentCat][k + 1];
-    if (old) state.answers[currentCat][k] = { ...old, card: cards[currentCat].cards[k] };
+  st.cards[st.cat].cards.splice(i, 1);
+  st.answers[st.cat] = (st.answers[st.cat] || []).filter((_, idx) => idx !== i);
+  for (let k = i; k < st.cards[st.cat].cards.length; k++) {
+    const old = st.answers[st.cat][k + 1];
+    if (old) st.answers[st.cat][k] = { ...old, card: st.cards[st.cat].cards[k] };
   }
-  saveCards(); saveState(); renderCards();
+  st.persist(); saveState(); renderCards();
 }
 function resetAnswers() {
   if (!confirm('清空全部探索回答？')) return;
-  state.answers = {}; saveState(); renderCards(); toast('回答已清空');
+  const st = cardStore();
+  if (st.isJTBD) state.jtbdAnswers = {}; else state.answers = {};
+  saveState(); renderCards(); toast('回答已清空');
+}
+function localCardAnswer(c) {
+  return cardMode === 'jtbd'
+    ? buildLocalJTBDAnswer(c, state.virtualHuman, state.vhInput)
+    : buildLocalAnswer(c, state.virtualHuman, state.vhInput);
 }
 
 /** 单卡回答：AI 扮演已设计好的虚拟人；失败回落本地引擎（严格依据虚拟人 8 模块） */
 async function generateOneAnswer(i) {
-  const c = cards[currentCat].cards[i], slot = ensureAnswerSlot(currentCat, i);
+  const st = cardStore(), c = st.cards[st.cat].cards[i], slot = ensureAnswerSlot(st.cat, i);
   const btn = event?.currentTarget;
   if (btn) { btn.disabled = true; btn.textContent = '回答中…'; }
   try {
     const text = await callAI(
       '你是「用户研究虚拟人」，严格扮演下方给定的虚拟人回答学员的探索卡片。只用第一人称，依据已设定的场景、行动链、替代方案、关键观众、约束与情感冲突作答，不得新增设定、不得说教、不写解释，90字以内。',
-      `虚拟人规范全文：\n${virtualHumanToMarkdown(state.virtualHuman)}\n\nJTBD：\n${JSON.stringify(buildJTBD(state.virtualHuman))}\n\n探索类别：${cards[currentCat].name}\n卡片维度：${c.dim}\n卡片主题：${c.title || ''}\n主问题：${c.q}\n追问要点：${(c.followups || []).join(' / ')}\n\n请直接输出这位虚拟人的第一人称回答：`,
+      `虚拟人规范全文：\n${virtualHumanToMarkdown(state.virtualHuman)}\n\n探索类别：${st.cards[st.cat].name}\n卡片维度：${c.dim}\n卡片主题：${c.title || ''}\n主问题：${c.q}\n追问要点：${(c.followups || []).join(' / ')}\n\n请直接输出这位虚拟人的第一人称回答：`,
       360
     );
     slot.answer = stripCodeFence(text).replace(/^["']|["']$/g, '').trim();
     slot.source = 'AI 扮演虚拟人 · 可编辑';
   } catch (e) {
-    slot.answer = buildLocalAnswer(c, state.virtualHuman, state.vhInput);
+    slot.answer = localCardAnswer(c);
     slot.source = '本地虚拟人引擎 · 可编辑';
   }
-  const el = document.getElementById(`answer-${currentCat}-${i}`);
+  const el = document.getElementById(`answer-${st.cat}-${i}`);
   if (el) el.value = slot.answer;
-  const st = document.getElementById(`status-${currentCat}-${i}`);
-  if (st) st.textContent = slot.source;
+  const status = document.getElementById(`status-${st.cat}-${i}`);
+  if (status) status.textContent = slot.source;
   updateProgress(); saveState();
-  if (btn) { btn.disabled = false; btn.textContent = '让虚拟用户回答'; }
+  if (btn) { btn.disabled = false; btn.textContent = '虚拟用户回答'; }
 }
 
 /** 批量回答当前类别：一次 AI 调用出整类回答，失败回落本地 */
 async function generateCategoryAnswers(cat) {
-  const arr = cards[cat].cards;
+  const st = cardStore(), arr = st.cards[cat].cards;
   const questions = arr.map((c, i) => `${i + 1}. [${c.dim}] ${c.title ? c.title + '｜' : ''}${c.q}${c.followups?.length ? '（追问：' + c.followups.join('；') + '）' : ''}`).join('\n');
   try {
     const text = await callAI(
       '你是「用户研究虚拟人」，严格扮演给定虚拟人按顺序回答一组探索卡片。严格按编号输出与问题数量一致的第一人称回答，每条80字以内，依据已设定事实，不新增设定，输出 JSON 字符串数组。',
-      `虚拟人规范全文：\n${virtualHumanToMarkdown(state.virtualHuman)}\n\n探索类别：${cards[cat].name}（${cards[cat].subtitle}）\n问题卡片：\n${questions}\n\n请按顺序输出 ${arr.length} 条回答：`,
+      `虚拟人规范全文：\n${virtualHumanToMarkdown(state.virtualHuman)}\n\n探索类别：${st.cards[cat].name}（${st.cards[cat].subtitle}）\n问题卡片：\n${questions}\n\n请按顺序输出 ${arr.length} 条回答：`,
       1500
     );
     const answers = parseAIAnswerList(text, arr.length);
@@ -479,19 +531,21 @@ async function generateCategoryAnswers(cat) {
     arr.forEach((c, i) => { const s = ensureAnswerSlot(cat, i); s.answer = answers[i]; s.source = 'AI 扮演虚拟人 · 可编辑'; });
     return 'ai';
   } catch (e) {
-    arr.forEach((c, i) => { const s = ensureAnswerSlot(cat, i); s.answer = buildLocalAnswer(c, state.virtualHuman, state.vhInput); s.source = '本地虚拟人引擎 · 可编辑'; });
+    arr.forEach((c, i) => { const s = ensureAnswerSlot(cat, i); s.answer = localCardAnswer(c); s.source = '本地虚拟人引擎 · 可编辑'; });
     return 'local';
   }
 }
 async function generateAllAnswers() {
-  const btn = event?.currentTarget;
+  const st = cardStore(), btn = event?.currentTarget;
   if (btn) { btn.disabled = true; btn.textContent = '生成中…'; }
   const modes = [];
-  for (const cat of ['interview', 'observe', 'experience']) modes.push(await generateCategoryAnswers(cat));
+  for (const cat of Object.keys(st.cards)) modes.push(await generateCategoryAnswers(cat));
   renderCards();
   if (btn) { btn.disabled = false; btn.textContent = '让虚拟用户回答全部卡片'; }
-  toast(modes.includes('ai') ? '三类卡片回答已生成' : '已用本地虚拟人引擎生成回答，可逐条编辑');
+  toast(modes.includes('ai') ? `${st.isJTBD ? 'JTBD 探索' : '三类卡片'}回答已生成` : '已用本地虚拟人引擎生成回答，可逐条编辑');
 }
+function resetJTBDAnswers() { cardMode = 'jtbd'; resetAnswers(); }
+function generateAllJTBDAnswers() { cardMode = 'jtbd'; generateAllAnswers(); }
 
 // ── Step 3：AI 汇总标准设计思维 Persona ──
 function collectEvidenceText() {
@@ -512,8 +566,8 @@ async function renderFinalPersona(forceAI = false) {
     else {
       const fields = PERSONA_SECTIONS.map(s => `"${s.key}": "${s.label}—${s.hint}"`).join(',\n');
       const text = await callAI(
-        '你是资深设计思维用户研究者。根据虚拟人规范（含 JTBD）与三类探索卡片的回答，汇总产出一份标准设计思维 Persona。结论必须能追溯到证据，禁止编造证据中没有的具体数字或经历；输出严格 JSON 对象，不要解释文字。',
-        `创新主题方向：${state.vhInput?.topic || ''}\n\n虚拟人规范与 JTBD：\n${virtualHumanToMarkdown(state.virtualHuman)}\n\n三类探索证据：\n${evidence}\n\n请输出 JSON 对象，包含：\n{\n${fields}\n}\nmind=所思所想+Vision，act=所表所达，change=Change，support=Support，opportunities=2-3条基于证据的设计机会点。`,
+        '你是资深设计思维用户研究者。根据虚拟人规范与三类探索卡片的回答，汇总产出一份标准设计思维 Persona。结论必须能追溯到证据，禁止编造证据中没有的具体数字或经历；输出严格 JSON 对象，不要解释文字。',
+        `创新主题方向：${state.vhInput?.topic || ''}\n\n虚拟人规范：\n${virtualHumanToMarkdown(state.virtualHuman)}\n\n三类探索证据：\n${evidence}\n\n请输出 JSON 对象，包含：\n{\n${fields}\n}\nmind=所思所想+Vision，act=所表所达，change=Change，support=Support，opportunities=2-3条基于证据的设计机会点。`,
         2600
       );
       persona = parseAIPersona(text);
@@ -554,9 +608,80 @@ function downloadPersona() {
   downloadText(`Persona-${(state.finalPersona?.name || '未命名').replace(/[\\/:*?"<>|]/g, '')}.md`, md);
 }
 
+// ── Step 5：汇总产出 JTBD（仅基于 Step 4 探索证据）──
+function collectJTBDEvidenceText() {
+  return Object.keys(jtbdCards).map(cat => {
+    const lines = (state.jtbdAnswers[cat] || []).filter(a => a?.answer?.trim())
+      .map((a, i) => `${i + 1}. [${a.card?.dim || '探索'}] ${a.card?.title || ''} ${a.card?.q || ''}\n   回答：${a.answer.trim()}`);
+    return `【${jtbdCards[cat].name}】\n${lines.join('\n') || '（暂无回答）'}`;
+  }).join('\n\n');
+}
+async function renderFinalJTBD(forceAI = false) {
+  const out = document.getElementById('jtbd-output');
+  const evidence = collectJTBDEvidenceText();
+  if (!evidence.includes('回答：')) {
+    out.innerHTML = '<div class="muted">还没有 JTBD 探索回答。请先在「对虚拟人 JTBD 探索」里让虚拟用户回答或手填内容。</div>';
+    return;
+  }
+  out.innerHTML = '<div class="muted">正在汇总 JTBD 探索证据，生成该虚拟人的具体 JTBD…</div>';
+  let jtbd = null, source = 'local';
+  try {
+    if (!forceAI && state.finalJTBD && state.finalJTBDSource) {
+      jtbd = state.finalJTBD; source = state.finalJTBDSource;
+    } else {
+      const text = await callAI(
+        '你是资深 JTBD 研究者。根据虚拟人规范与 JTBD 探索卡片回答，汇总产出该虚拟人的具体 JTBD。输出严格 JSON 对象，不要解释文字，不得编造证据之外的事实。键名固定：statement（一句 Job Statement：作为<具体姓名>，当<时间地点触发>时，我想<目标>，以便<意义>）、situation（字符串数组）、functional（当时最想达成/行动链/最卡的一步/完成标准/硬性要求/不能妥协项/失败代价/当前替代方案/替代方案哪里不够好）、social（关键观众/希望被看成/不想被看成/展示-汇报-隐藏行为/最担心谁的评价）、emotional（这件事对个人意味着/追求的情感价值/失控或被束缚的瞬间/想维持的身份/做不好最不能接受）、constraints（主要约束/为什么选现在方案/放弃了什么/什么条件会换方案）。',
+        `创新主题方向：${state.vhInput?.topic || ''}\n\n虚拟人规范：\n${virtualHumanToMarkdown(state.virtualHuman)}\n\nJTBD 探索证据：\n${evidence}\n\n请输出 JSON 对象。`,
+        2600
+      );
+      jtbd = parseAIJTBD(text);
+      if (!jtbd || !jtbd.statement) throw new Error('无法解析 JTBD 结构');
+      source = 'ai';
+    }
+  } catch (e) {
+    jtbd = buildLocalJTBD(state.virtualHuman, state.vhInput, state.jtbdAnswers);
+    source = 'local';
+  }
+  state.finalJTBD = jtbd; state.finalJTBDSource = source; saveState();
+  const e = escapeHtml;
+  const group = (title, obj) => {
+    const rows = Object.entries(obj || {}).filter(([, v]) => v && typeof v === 'string')
+      .map(([k, v]) => `<div class="vh-cline"><b>${e(k)}：</b>${e(v)}</div>`).join('');
+    return rows ? `<div class="vh-cblock"><h4>${e(title)}</h4>${rows}</div>` : '';
+  };
+  out.innerHTML = `
+    <div class="persona-hero">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <div class="persona-name">JTBD · ${e(state.virtualHuman?.portrait?.name || state.virtualHuman?.name || '虚拟人')}</div>
+        <span class="badge ${source === 'ai' ? 'high' : 'mid'}">${source === 'ai' ? 'AI 汇总 · 基于 JTBD 探索证据' : '本地汇总 · 可编辑深化'}</span>
+      </div>
+      <div class="jtbd-one" style="margin-top:12px"><b>Job Statement</b> ${e(jtbd.statement || '')}</div>
+      ${source === 'local' ? '<div class="actions"><button class="btn btn-sm btn-primary" onclick="renderFinalJTBD(true)">用 AI 重新汇总</button></div>' : ''}
+    </div>
+    <div class="vh-cgrid">
+      ${(jtbd.situation || []).length ? `<div class="vh-cblock"><h4>情境</h4>${jtbd.situation.map(s => `<div class="vh-cline">· ${e(s)}</div>`).join('')}</div>` : ''}
+      ${group('功能性任务 · Functional', jtbd.functional)}
+      ${group('社会情感任务 · Social', jtbd.social)}
+      ${group('个人情感任务 · Emotional', jtbd.emotional)}
+      ${group('约束与权衡', jtbd.constraints)}
+    </div>`;
+}
+function copyJTBDResult() {
+  const md = jtbdToMarkdown(state.finalJTBD);
+  if (!md) { toast('请先汇总产出 JTBD', 'error'); return; }
+  navigator.clipboard?.writeText(md).then(() => toast('已复制 Markdown')).catch(() => toast('复制失败，请用下载', 'error'));
+}
+function downloadJTBDResult() {
+  const md = jtbdToMarkdown(state.finalJTBD);
+  if (!md) { toast('请先汇总产出 JTBD', 'error'); return; }
+  const who = (state.virtualHuman?.portrait?.name || state.virtualHuman?.name || '未命名').replace(/[\\/:*?"<>|]/g, '');
+  downloadText(`JTBD-${who}.md`, md);
+}
+
 // ── 初始化 ──
 document.addEventListener('DOMContentLoaded', () => {
   loadState();
+  if (!state.jtbdAnswers || typeof state.jtbdAnswers !== 'object') state.jtbdAnswers = {};
   ['vh-topic', 'vh-scene', 'vh-challenge', 'vh-material'].forEach((id, i) => {
     const el = document.getElementById(id);
     if (el) el.value = state.vhInput[['topic', 'scene', 'challenge', 'material'][i]] || '';
