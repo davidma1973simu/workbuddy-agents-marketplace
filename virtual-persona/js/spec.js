@@ -597,8 +597,21 @@ const JTBD_EXPLORE_CARDS = {
 };
 
 /** 按字段生成第一人称 JTBD 探索回答，全部取自虚拟人已设定内容 */
-function buildLocalJTBDAnswer(card, vh, input) {
+function buildLocalJTBDAnswer(card, vh, input, ctx) {
   const j = buildJTBD(vh);
+  // 使用者在 Step 4 填写的场景/行动覆盖虚拟人初始设定，真正做到「基于输入结合虚拟人」
+  if (ctx && isJTBDContextComplete(ctx)) {
+    const c = ctx;
+    const ctxMap = {
+      '当时最想达成': `我想${c.goal}`,
+      '行动链': c.chain,
+      '最卡的一步': `最卡在${c.stuck}`,
+      '完成标准': `算办妥的标准是${c.done}`,
+      '结果': c.result ? `结果是${c.result}` : ''
+    };
+    const ck = String(card?.dim || card?.title || '').trim();
+    if (ctxMap[ck]) return ctxMap[ck];
+  }
   const f = j.functional, s = j.social, e = j.emotional, c = j.constraints;
   const fc = vh?.fourCards || [];
   const map = {
@@ -736,6 +749,191 @@ function jtbdToMarkdown(j) {
   return lines.join('\n').trim();
 }
 
+// ─────────────────────────────────────────────
+// 六、Step 4 前置：JTBD 情境与行动输入（先填，再问 JTBD 卡）
+// ─────────────────────────────────────────────
+const JTBD_CONTEXT_FIELDS = [
+  {
+    group: '1. 场景与挑战', key: 'situation',
+    fields: [
+      { key: 'time', label: '时间', ph: '例如：上周三中午 11:40' },
+      { key: 'place', label: '地点', ph: '例如：小区北门助餐点' },
+      { key: 'topic', label: '主题', ph: '例如：社区老年助餐服务' },
+      { key: 'trigger', label: '触发事件', ph: '例如：老陈说一个人做饭不如去打一份' },
+      { key: 'challenge', label: '挑战 / 问题', ph: '例如：怕排队被催、怕被问孩子不管你' },
+      { key: 'event', label: '最近一次具体事件', ph: '例如：站了5分钟只打半份青菜米饭，没打汤' }
+    ]
+  },
+  {
+    group: '2. 用户任务和行动', key: 'action',
+    fields: [
+      { key: 'goal', label: '当时最想达成', ph: '例如：不求人、吃顿热乎量刚好的饭' },
+      { key: 'chain', label: '行动链（先……再……最后……）', ph: '例如：先看价目 → 再问半份 → 最后上楼热' },
+      { key: 'stuck', label: '最卡的一步', ph: '例如：开口说「只要半份」' },
+      { key: 'done', label: '完成标准', ph: '例如：热乎、不剩、没被特殊关照' },
+      { key: 'result', label: '结果', ph: '例如：没打汤，便签记下周二人少' }
+    ]
+  }
+];
+const JTBD_CONTEXT_REQUIRED = ['time', 'place', 'trigger', 'challenge', 'event', 'goal', 'chain', 'stuck', 'done'];
+
+/** 用 Step 1 虚拟人的 1、2 模块预填 JTBD 情境，使用者可改 */
+function buildJTBDContextFromVH(vh, vhInput) {
+  const m = vh?.modules || {};
+  const g = (id, f) => m?.[id]?.[f] || '';
+  return {
+    time: g('1', '时间'), place: g('1', '地点'), topic: g('1', '主题') || vhInput?.topic || '',
+    trigger: g('1', '触发事件'), challenge: g('1', '挑战/问题'), event: g('1', '最近一次具体事件'),
+    goal: g('2', '当时最想达成'), chain: g('2', '行动链'), stuck: g('2', '最卡的一步'),
+    done: g('2', '完成标准'), result: g('2', '结果')
+  };
+}
+function isJTBDContextComplete(ctx) {
+  return JTBD_CONTEXT_REQUIRED.every(k => String(ctx?.[k] || '').trim().length > 0);
+}
+function jtbdContextToText(ctx) {
+  if (!ctx) return '';
+  return JTBD_CONTEXT_FIELDS.map(g =>
+    `【${g.group}】\n` + g.fields.map(f => `- ${f.label}：${ctx[f.key] || '（未填）'}`).join('\n')
+  ).join('\n');
+}
+
+/** 真实感 Persona 卡片数据：Bio + 4 条关键事实 + 目标/挫败/行为/决策，短句可直出 PPT */
+function clip(s, n = 46) {
+  const t = String(s || '').replace(/\s+/g, ' ').trim();
+  return t.length > n ? t.slice(0, n).replace(/[，、；：,;:]+$/, '') + '…' : t;
+}
+function bullets(text, max = 3, n = 44) {
+  return String(text || '').split(/[\n；;。]+/).map(s => clip(s, n)).filter(Boolean).slice(0, max);
+}
+function buildPersonaCard(persona, vh, photo) {
+  const p = persona || {}, v = vh?.portrait || {};
+  const g = (id, f) => vh?.modules?.[id]?.[f] || '';
+  const name = p.name || v.name || (vh?.name || '未命名用户').replace(/（.*?）/g, '').trim();
+  const age = v.age || (String(vh?.name || '').match(/\d{1,3}岁/)?.[0] || '');
+  const role = v.occupation || clip(p.basic, 24);
+  const city = v.city || '';
+  const facts = [
+    age && `年龄：${age}`,
+    city && `城市：${city}`,
+    role && `身份：${clip(role, 26)}`,
+    g('4', '关键观众') && `关键关系：${clip(g('4', '关键观众'), 24)}`,
+    g('6', '主要约束') && `约束：${clip(g('6', '主要约束'), 24)}`
+  ].filter(Boolean).slice(0, 4);
+  const bio = clip(p.basic || [age, role, city].filter(Boolean).join(' · '), 60);
+  return {
+    name, age, role, city,
+    roleLine: [age, role, city].filter(Boolean).join(' · '),
+    quote: clip(p.quote || v.quote || '', 34),
+    tagline: clip(p.tagline || v.oneLine || '', 46),
+    bio,
+    facts,
+    goals: bullets([p.change, p.mind].filter(Boolean).join('；'), 3),
+    frustrations: bullets([p.pain, g('3', '失败代价')].filter(Boolean).join('；'), 3),
+    behaviors: bullets([p.act, p.scenario].filter(Boolean).join('；'), 3),
+    decision: bullets(p.decision, 2),
+    opportunities: bullets(p.opportunities, 2),
+    evidence: vh?.modules?.['8'] ? `事实：${clip(g('8', '事实'), 30)}｜推断：${clip(g('8', '推断'), 30)}｜置信度：${vh.confidence || '待验证'}` : '基于三类探索卡片汇总',
+    photo: photo || vh?.photo || v.photo || ''
+  };
+}
+
+/** JTBD 卡片数据：按四类任务整理为可上屏、可入 PPT 的短句 */
+function buildJTBDCardData(j, vh, topic) {
+  const p = vh?.portrait || {};
+  const entries = obj => Object.entries(obj || {}).filter(([, v]) => v && typeof v === 'string')
+    .map(([k, v]) => `${k}：${clip(v, 34)}`);
+  return {
+    name: p.name || (vh?.name || '虚拟用户').replace(/（.*?）/g, '').trim(),
+    roleLine: [p.age, p.occupation, p.city].filter(Boolean).join(' · '),
+    quote: clip(p.quote || '', 34),
+    bio: clip(p.oneLine || '', 60),
+    topic: topic || '',
+    statement: clip(j?.statement || '', 96),
+    situation: (j?.situation || []).map(s => clip(s, 36)).slice(0, 4),
+    functional: entries(j?.functional).slice(0, 7),
+    social: entries(j?.social).slice(0, 5),
+    emotional: entries(j?.emotional).slice(0, 5),
+    constraints: entries(j?.constraints).slice(0, 4),
+    photo: vh?.photo || p.photo || ''
+  };
+}
+
+/** 把全部设计资产压成一段 AI 上下文，供「随时问 TA」使用 */
+function buildChatContext(state) {
+  const vh = state?.virtualHuman;
+  if (!vh) return '';
+  const lines = [
+    `【创新挑战主题】${state?.vhInput?.topic || ''}`,
+    `【场景】${state?.vhInput?.scene || ''}`,
+    `【挑战/问题】${state?.vhInput?.challenge || ''}`,
+    `【虚拟人设计规范全文】\n${virtualHumanToMarkdown(vh)}`
+  ];
+  const ev = collectAnswersText(state?.answers);
+  if (ev) lines.push(`【三类探索卡片的回答】\n${clip(ev, 2600)}`);
+  if (state?.finalPersona) lines.push(`【已产出的 Persona】\n${clip(personaToMarkdown(state.finalPersona), 1400)}`);
+  if (state?.jtbdContext && isJTBDContextComplete(state.jtbdContext)) lines.push(`【JTBD 情境与行动】\n${clip(jtbdContextToText(state.jtbdContext), 800)}`);
+  const jev = collectAnswersText(state?.jtbdAnswers);
+  if (jev) lines.push(`【JTBD 探索卡片的回答】\n${clip(jev, 2000)}`);
+  if (state?.finalJTBD) lines.push(`【已产出的 JTBD】\n${clip(jtbdToMarkdown(state.finalJTBD), 1400)}`);
+  return lines.join('\n\n');
+}
+function collectAnswersText(answers) {
+  return Object.entries(answers || {}).map(([cat, arr]) =>
+    `【${cat}】\n` + (arr || []).filter(a => a?.answer?.trim())
+      .map(a => `Q：${a.card?.title || a.card?.q || ''}\nA：${a.answer.trim()}`).join('\n')
+  ).filter(s => s.includes('A：')).join('\n');
+}
+const CHAT_SYSTEM_PROMPT = '你是「用户研究虚拟人」本人，不是助手、不是导师、不跳出角色。严格以第一人称、按已设定的姓名/身份/口吻回答提问，120 字以内，具体、口语化、不写抽象标签、不新增设定。回答要综合下方给定的创新主题、场景、虚拟人设计、三类探索回答、已产出的 Persona 与 JTBD；若上下文没有依据，直接说「我没遇到过/我不确定」，不要编造。';
+
+/** 无 Key 时的本地上下文回应：关键字检索上述资产，绝不假装 AI */
+function buildLocalChatAnswer(question, state) {
+  const q = String(question || '').trim();
+  const vh = state?.virtualHuman;
+  if (!vh) return '尚未设计虚拟人，无法代 TA 回答。';
+  const p = vh?.portrait || {}, g = (id, f) => vh?.modules?.[id]?.[f] || '';
+  const pool = [
+    ['主题|场景|挑战|发生|最近', g('1', '最近一次具体事件') || g('1', '触发事件')],
+    ['目标|想|达成|成功', g('2', '当时最想达成') || g('2', '完成标准')],
+    ['卡|难|障碍|问题|痛点', g('2', '最卡的一步') || g('3', '失败代价')],
+    ['怎么做|行动|步骤|先|流程', g('2', '行动链')],
+    ['替代|现在|办法|凑合', g('3', '当前替代方案') + '，但' + g('3', '替代方案哪里不够好')],
+    ['谁|评价|别人|人设|看成', g('4', '关键观众') + '；我希望被看成' + g('4', '希望被看成') + '，不想被看成' + g('4', '不想被看成')],
+    ['感受|身份|意味着|尊严|价值', g('5', '这件事对个人意味着') + '，我图的是' + g('5', '追求的情感价值')],
+    ['约束|预算|时间|换方案|条件', g('6', '主要约束') + '；' + g('6', '什么条件会换方案')],
+    ['金句|一句话|你是谁|介绍', `${p.name || ''}，${p.oneLine || ''}。「${p.quote || ''}」`],
+    ['jtbd|工作|任务|job', state?.finalJTBD?.statement || ''],
+    ['persona|画像', state?.finalPersona?.tagline || p.oneLine || '']
+  ];
+  for (const [re, ans] of pool) {
+    if (new RegExp(re, 'i').test(q) && ans && !ans.includes('undefined')) return clip(ans, 130);
+  }
+  // 在探索回答中找关键词命中
+  const all = [...Object.values(state?.answers || {}), ...Object.values(state?.jtbdAnswers || {})].flat();
+  const hit = (all || []).find(a => {
+    const t = String(a?.answer || '');
+    return t.length > 8 && q.split(/[？?，,、\s]+/).some(tok => tok.length >= 2 && t.includes(tok));
+  });
+  if (hit) return clip(hit.answer, 130);
+  return `我是${p.name || (vh.name || '').replace(/（.*?）/g, '')}。关于这个，我只能说：${p.oneLine || g('2', '当时最想达成')}。别的我没遇到过，别替我编。`;
+}
+
+/** 可存储、可迁移的项目包 */
+function exportProjectBundle(state) {
+  return {
+    format: 'virtual-persona-studio', version: 1, exportedAt: new Date().toISOString(),
+    topic: state?.vhInput?.topic || '', scene: state?.vhInput?.scene || '', challenge: state?.vhInput?.challenge || '',
+    vhInput: state?.vhInput || {}, virtualHuman: state?.virtualHuman || null, vhSource: state?.vhSource || '',
+    photo: state?.photo || '', answers: state?.answers || {}, finalPersona: state?.finalPersona || null,
+    jtbdContext: state?.jtbdContext || {}, jtbdAnswers: state?.jtbdAnswers || {},
+    finalJTBD: state?.finalJTBD || null, chat: state?.chat || [],
+    cards: state?.cards || null, jtbdCards: state?.jtbdCards || null
+  };
+}
+function validateProjectBundle(o) {
+  return Boolean(o && o.format === 'virtual-persona-studio' && o.virtualHuman && o.virtualHuman.modules);
+}
+
 // ── AI 模型二选一：端点与模型名固定绑定，用户只需选模型 + 填 Key ──
 const AI_PROVIDERS = {
   deepseek: { label: 'DeepSeek', endpoint: 'https://api.deepseek.com/v1/chat/completions', model: 'deepseek-chat' },
@@ -760,7 +958,10 @@ if (typeof window !== 'undefined') Object.assign(window, {
   personaToMarkdown, virtualHumanToMarkdown, buildJTBD, checkFiveQuestions,
   checkVHQuality, VH_BANNED_PHRASES, buildLocalAnswer, buildLocalPersona,
   JTBD_EXPLORE_CARDS, buildLocalJTBDAnswer, buildLocalJTBD, parseAIJTBD, jtbdToMarkdown,
-  AI_PROVIDERS, normalizeAIConfig
+  AI_PROVIDERS, normalizeAIConfig,
+  JTBD_CONTEXT_FIELDS, JTBD_CONTEXT_REQUIRED, buildJTBDContextFromVH, isJTBDContextComplete,
+  jtbdContextToText, buildPersonaCard, buildJTBDCardData, CHAT_SYSTEM_PROMPT,
+  buildChatContext, buildLocalChatAnswer, exportProjectBundle, validateProjectBundle
 });
 if (typeof module !== 'undefined' && module.exports) module.exports = {
   VH_SPEC_TEXT, VH_MODULES, EXPLORE_CARDS, PERSONA_SECTIONS,
@@ -768,5 +969,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = {
   personaToMarkdown, virtualHumanToMarkdown, buildJTBD, checkFiveQuestions,
   checkVHQuality, VH_BANNED_PHRASES, buildLocalAnswer, buildLocalPersona,
   JTBD_EXPLORE_CARDS, buildLocalJTBDAnswer, buildLocalJTBD, parseAIJTBD, jtbdToMarkdown,
-  AI_PROVIDERS, normalizeAIConfig
+  AI_PROVIDERS, normalizeAIConfig,
+  JTBD_CONTEXT_FIELDS, JTBD_CONTEXT_REQUIRED, buildJTBDContextFromVH, isJTBDContextComplete,
+  jtbdContextToText, buildPersonaCard, buildJTBDCardData, CHAT_SYSTEM_PROMPT,
+  buildChatContext, buildLocalChatAnswer, exportProjectBundle, validateProjectBundle
 };

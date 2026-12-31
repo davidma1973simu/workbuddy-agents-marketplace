@@ -183,8 +183,10 @@ test('index.html 覆盖 app.js 引用的全部 id，且不依赖 Persona Lab 文
   const dir = __dirname;
   const html = fs.readFileSync(path.join(dir, '..', 'index.html'), 'utf8');
   const js = fs.readFileSync(path.join(dir, 'app.js'), 'utf8');
+  // 部分节点由 JS 动态渲染（规范折叠区、情境表单、照片画廊、状态提示）
+  const dynamicIds = new Set(['vh-detail', 'photo-gallery', 'ctx-status', 'ctx-']);
   const ids = [...new Set([...js.matchAll(/getElementById\(['"]([^'"]+)['"]\)/g)].map(m => m[1]))];
-  ids.forEach(id => assert.ok(html.includes(`id="${id}"`), 'HTML 缺少 id=' + id));
+  ids.forEach(id => assert.ok(dynamicIds.has(id) || html.includes(`id="${id}"`), 'HTML 缺少 id=' + id));
   assert.ok(!html.includes('persona-lab') && !js.includes('persona-lab'), '不应引用 Persona Lab 文件/页面');
 });
 
@@ -266,6 +268,97 @@ test('checkVHQuality 放行带具体时间或动作但无数字的 AI 事件', (
   const vh = JSON.parse(JSON.stringify(VP_SAMPLES[0]));
   vh.modules['1']['最近一次具体事件'] = '上周三中午到助餐点，她先问工作人员能不能只打半份饭';
   assert.deepStrictEqual(S.checkVHQuality(vh), { pass: true, reasons: [] });
+});
+
+// 15. Step 1 规范 8 模块默认折叠，除非用户主动展开
+test('规范 8 模块默认折叠，仅在用户点击后展开', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  const rv = js.slice(js.indexOf('function renderVH()'), js.indexOf('function clearVirtualHuman()'));
+  assert.ok(rv.includes('id="vh-detail" hidden'), '规范详情未默认隐藏');
+  assert.ok(rv.includes('onclick="toggleVHDetail()"'), '缺少手动展开入口');
+  assert.ok(rv.includes('展开规范 8 模块'), '缺少展开文案');
+});
+
+// 16. Persona 卡片：照片 + Bio + 关键事实 + 目标/挫败/行为/决策 + 单页 PPT
+test('Persona 卡片含照片、Bio、关键事实与有效信息，且导出单页 PPTX（非 Markdown）', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes('onclick="downloadPersonaPPT()"'), '缺少下载单页 PPT 按钮');
+  assert.ok(!html.includes('onclick="downloadPersona()"'), '不应再以 Markdown 作为主导出');
+  const vh = VP_SAMPLES[0];
+  const p = S.buildLocalPersona(vh, { topic: vh.topic }, {
+    interview: S.EXPLORE_CARDS.interview.cards.map(c => ({ card: c, answer: '访谈回答' })),
+    observe: S.EXPLORE_CARDS.observe.cards.map(c => ({ card: c, answer: '观察回答' })),
+    experience: S.EXPLORE_CARDS.experience.cards.map(c => ({ card: c, answer: '体验回答' }))
+  });
+  const card = S.buildPersonaCard(p, vh);
+  assert.ok(card.name.includes('周慧兰') && card.photo.includes('senior_woman.jpg'), '缺少姓名或真实感照片');
+  assert.ok(card.bio && card.facts.length >= 3 && card.goals.length && card.frustrations.length && card.behaviors.length);
+  const P = require('./pptx.js');
+  const photo = fs.readFileSync(path.join(__dirname, '..', card.photo));
+  const bytes = P.buildPersonaPPTX(card, photo);
+  assert.ok(bytes.length > 20000, 'PPTX 过小，照片可能未嵌入');
+  // 校验 ZIP 头与 PPTX 内容
+  assert.strictEqual(Buffer.from(bytes.slice(0, 4)).toString('hex'), '504b0304');
+  assert.ok(Buffer.from(bytes).includes(Buffer.from('ppt/media/photo1.jpg')));
+  assert.ok(Buffer.from(bytes).includes(Buffer.from('ppt/slides/slide1.xml')));
+});
+
+// 17. JTBD 情境前置：两组输入 + 完整性门禁 + 输入优先于虚拟人设定
+test('JTBD 探索前须填场景挑战与用户任务和行动，AI/本地回答基于输入结合虚拟人', () => {
+  assert.deepStrictEqual(S.JTBD_CONTEXT_FIELDS.map(g => g.group), ['1. 场景与挑战', '2. 用户任务和行动']);
+  const ctx = S.buildJTBDContextFromVH(VP_SAMPLES[0], {});
+  assert.strictEqual(S.isJTBDContextComplete(ctx), true);
+  assert.strictEqual(S.isJTBDContextComplete({ ...ctx, event: '' }), false);
+  const custom = { ...ctx, stuck: '不敢在家长群里发消息', goal: '让老师别误会我' };
+  const ans = S.buildLocalJTBDAnswer(S.JTBD_EXPLORE_CARDS.task.cards[2], VP_SAMPLES[0], {}, custom);
+  assert.ok(ans.includes('不敢在家长群里发消息'), '回答未采用使用者输入的情境');
+  const js = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  assert.ok(js.includes('function assertJTBDReady()') && js.includes('jtbdContextToText(state.jtbdContext)'), '探索 AI 提示词未结合 JTBD 情境');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes('id="jtbd-explore-body" hidden'), '探索区未做前置锁定');
+});
+
+// 18. JTBD 卡片可导出单页 PPT
+test('JTBD 卡片输出与单页 PPTX 导出', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes('onclick="downloadJTBDPPT()"'), '缺少 JTBD PPT 下载按钮');
+  const vh = VP_SAMPLES[0];
+  const j = S.buildJTBD(vh);
+  const d = S.buildJTBDCardData(j, vh, vh.topic);
+  assert.ok(d.statement.includes('周慧兰') && d.functional.length && d.social.length && d.emotional.length && d.constraints.length);
+  const P = require('./pptx.js');
+  assert.ok(P.buildJTBDPPTX(d).length > 5000);
+});
+
+// 19. 最终交付：创新挑战主题 + 虚拟人可存储迁移、随时上下文对话
+test('项目包可导出/导入，问 TA 综合主题、设定、探索、Persona 与 JTBD', () => {
+  const vh = VP_SAMPLES[0];
+  const state = {
+    vhInput: { topic: vh.topic, scene: vh.scene, challenge: vh.challenge },
+    virtualHuman: vh, photo: vh.photo,
+    answers: { interview: [{ card: { title: '访谈' }, answer: '我怕排队被催' }] },
+    finalPersona: { name: '周慧兰', tagline: '自立', quote: '我自己能行' },
+    jtbdContext: S.buildJTBDContextFromVH(vh, {}),
+    jtbdAnswers: { task: [{ card: { title: '最卡的一步' }, answer: '开口说只要半份' }] },
+    finalJTBD: S.buildJTBD(vh), chat: []
+  };
+  const bundle = S.exportProjectBundle(state);
+  assert.ok(S.validateProjectBundle(bundle));
+  assert.strictEqual(bundle.topic, vh.topic);
+  assert.strictEqual(bundle.finalJTBD.statement, state.finalJTBD.statement);
+  const ctx = S.buildChatContext(state);
+  ['创新挑战主题', '虚拟人设计规范全文', '三类探索卡片', '已产出的 Persona', 'JTBD 情境与行动', '已产出的 JTBD']
+    .forEach(k => assert.ok(ctx.includes(k), '对话上下文缺少 ' + k));
+  assert.ok(S.buildLocalChatAnswer('我最卡的是什么？', state).includes('开口'));
+  assert.ok(S.CHAT_SYSTEM_PROMPT.includes('第一人称') && S.CHAT_SYSTEM_PROMPT.includes('不新增设定'));
+});
+
+// 20. 本地肖像资产齐全（无外网 CDN 依赖）
+test('内置东亚真实感肖像均本地存在，且与内置样例一一绑定', () => {
+  const P = require('./portraits.js');
+  assert.ok(P.PORTRAITS.length >= 8);
+  P.PORTRAITS.forEach(p => assert.ok(fs.existsSync(path.join(__dirname, '..', p.file)), '缺少肖像 ' + p.file));
+  VP_SAMPLES.forEach(v => assert.ok(fs.existsSync(path.join(__dirname, '..', v.photo)), v.id + ' 缺少照片'));
 });
 
 console.log(`全部 ${passed} 项断言通过`);
