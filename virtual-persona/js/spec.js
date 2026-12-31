@@ -925,7 +925,8 @@ function exportProjectBundle(state) {
     topic: state?.vhInput?.topic || '', scene: state?.vhInput?.scene || '', challenge: state?.vhInput?.challenge || '',
     vhInput: state?.vhInput || {}, virtualHuman: state?.virtualHuman || null, vhSource: state?.vhSource || '',
     photo: state?.photo || '', answers: state?.answers || {}, finalPersona: state?.finalPersona || null,
-    jtbdContext: state?.jtbdContext || {}, jtbdAnswers: state?.jtbdAnswers || {},
+    jtbdContext: state?.jtbdContext || {}, jtbdContextConfirmed: Boolean(state?.jtbdContextConfirmed),
+    jtbdAnswers: state?.jtbdAnswers || {},
     finalJTBD: state?.finalJTBD || null, chat: state?.chat || [],
     cards: state?.cards || null, jtbdCards: state?.jtbdCards || null
   };

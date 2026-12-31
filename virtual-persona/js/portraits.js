@@ -1,6 +1,6 @@
 /**
- * 内置真实感肖像库（CC BY 4.0 · BudgetPixel AI，已本地化，无外网/CDN 依赖）
- * 用于 Persona 卡片与单页 PPT；用户也可上传自己的照片或点选替换。
+ * 内置人形剪影 + 卡通线描头像库（自绘，本地化，无外网/CDN 依赖）
+ * 用于 Persona 卡片与单页 PPT；用户也可上传自己的图片或点选替换。
  */
 const PORTRAITS = [
   { id: 'senior_woman', file: 'assets/portraits/senior_woman.jpg', label: '年长女性', age: '60+', gender: 'f' },

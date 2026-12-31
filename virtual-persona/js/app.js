@@ -15,7 +15,7 @@ const VP_AI_KEY          = 'vp_ai_config_v1';
 let state = {
   vhInput: { topic: '', scene: '', challenge: '', material: '' },
   virtualHuman: null, vhSource: '', photo: '', answers: {}, finalPersona: null, finalSource: '',
-  jtbdContext: {}, jtbdAnswers: {}, finalJTBD: null, finalJTBDSource: '',
+  jtbdContext: {}, jtbdContextConfirmed: false, jtbdAnswers: {}, finalJTBD: null, finalJTBDSource: '',
   chat: [], cards: null, jtbdCards: null
 };
 let cards = loadCards();
@@ -61,6 +61,7 @@ function loadState() {
   } catch (_) {}
   if (!Array.isArray(state.chat)) state.chat = [];
   if (!state.jtbdContext || typeof state.jtbdContext !== 'object') state.jtbdContext = {};
+  if (typeof state.jtbdContextConfirmed !== 'boolean') state.jtbdContextConfirmed = false;
   if (state.cards && state.cards.interview) cards = state.cards;
   if (state.jtbdCards && state.jtbdCards.task) jtbdCards = state.jtbdCards;
 }
@@ -238,6 +239,7 @@ async function generateVirtualHuman() {
     state.vhSource = 'ai';
     state.answers = {};       // 换了虚拟人，旧探索回答作废
     state.jtbdContext = buildJTBDContextFromVH(vh, inp);
+    state.jtbdContextConfirmed = false;
     state.jtbdAnswers = {};
     state.finalPersona = null;
     state.finalJTBD = null;
@@ -293,6 +295,7 @@ function loadSample(id) {
   state.vhSource = 'sample';
   state.answers = {};
   state.jtbdContext = buildJTBDContextFromVH(state.virtualHuman, state.vhInput);
+  state.jtbdContextConfirmed = false;
   state.jtbdAnswers = {};
   state.finalPersona = null;
   state.finalJTBD = null;
@@ -526,8 +529,8 @@ function localCardAnswer(c) {
 /** JTBD 探索前必须先填写情境与行动 */
 function assertJTBDReady() {
   if (cardMode !== 'jtbd') return true;
-  if (isJTBDContextComplete(state.jtbdContext)) return true;
-  toast('请先在上方填满「场景与挑战」「用户任务和行动」再探索 JTBD', 'error');
+  if (state.jtbdContextConfirmed && isJTBDContextComplete(state.jtbdContext)) return true;
+  toast('请先确认上方「场景与挑战」「用户任务和行动」再探索 JTBD', 'error');
   return false;
 }
 
@@ -602,15 +605,16 @@ function renderJTBDContext() {
           <textarea id="ctx-${f.key}" placeholder="${escapeHtml(f.ph)}" oninput="saveJTBDContextField('${f.key}', this.value)">${escapeHtml(ctx[f.key] || '')}</textarea></div>`).join('')}
       </div>
     </div>`).join('') +
-    `<div class="ctx-lock" id="ctx-status">${isJTBDContextComplete(ctx) ? '情境已完整，可进入下方 JTBD 探索。' : '请先填满带 * 的必填项，才能解锁 JTBD 探索卡片。'}</div>`;
+    `<div class="ctx-lock" id="ctx-status">${state.jtbdContextConfirmed && isJTBDContextComplete(ctx) ? '情境已确认，可进入下方 JTBD 探索。' : isJTBDContextComplete(ctx) ? '已预填完整，请核对后点「保存情境」才能解锁 JTBD 探索。' : '请先填满带 * 的必填项，才能解锁 JTBD 探索卡片。'}</div>`;
   const body = document.getElementById('jtbd-explore-body');
-  if (body) body.hidden = !isJTBDContextComplete(ctx);
+  if (body) body.hidden = !(state.jtbdContextConfirmed && isJTBDContextComplete(ctx));
 }
 function saveJTBDContextField(key, val) {
   state.jtbdContext[key] = val.trim();
+  state.jtbdContextConfirmed = false;   // 任何修改都要重新确认，防止用旧上下文答新题
   const ok = isJTBDContextComplete(state.jtbdContext);
   const st = document.getElementById('ctx-status');
-  if (st) st.textContent = ok ? '情境已完整，点「保存情境」进入 JTBD 探索。' : '请先填满带 * 的必填项，才能解锁 JTBD 探索卡片。';
+  if (st) st.textContent = ok ? '已修改，请点「保存情境」重新解锁 JTBD 探索。' : '请先填满带 * 的必填项，才能解锁 JTBD 探索卡片。';
   saveState();
 }
 function confirmJTBDContext() {
@@ -621,15 +625,17 @@ function confirmJTBDContext() {
     if (first) first.focus();
     return;
   }
+  state.jtbdContextConfirmed = true;
   const body = document.getElementById('jtbd-explore-body');
   if (body) body.hidden = false;
-  saveState(); renderCards();
+  saveState(); renderJTBDContext(); renderCards();
   toast('情境已保存，AI 将据此结合虚拟人回答 JTBD 卡片');
 }
 function editJTBDContext() {
+  state.jtbdContextConfirmed = false;
   const body = document.getElementById('jtbd-explore-body');
   if (body) body.hidden = true;
-  renderJTBDContext();
+  saveState(); renderJTBDContext();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 function resetJTBDAnswers() { cardMode = 'jtbd'; resetAnswers(); }
@@ -691,8 +697,8 @@ function renderPersonaCard() {
           ${d.quote ? `<div class="pcard-quote">“${e(d.quote)}”</div>` : ''}
           ${d.bio ? `<div class="pcard-bio"><b>Bio</b><br>${e(d.bio)}</div>` : ''}
           <div class="photo-tools">
-            <button class="btn btn-sm" onclick="document.getElementById('photo-upload').click()">上传照片</button>
-            <button class="btn btn-sm" onclick="toggleGallery()">换内置肖像</button>
+            <button class="btn btn-sm" onclick="document.getElementById('photo-upload').click()">上传头像</button>
+            <button class="btn btn-sm" onclick="toggleGallery()">换内置头像</button>
           </div>
           <div class="photo-gallery" id="photo-gallery" hidden>
             ${PORTRAITS.map(p => `<img src="${e(p.file)}" title="${e(p.label)}" class="${photo === p.file ? 'sel' : ''}" onclick="choosePortrait('${p.file}')">`).join('')}
@@ -705,7 +711,7 @@ function renderPersonaCard() {
           ${sec('Frustrations · 痛点与挫败', d.frustrations, '#f43f5e')}
           ${sec('Behaviors · 行为与习惯', d.behaviors, '#f59e0b')}
           ${sec('How They Decide · 决策与机会', [...(d.decision || []), ...(d.opportunities || []).map(x => '机会：' + x)], '#8b5cf6')}
-          <div class="pcard-foot">${e(d.evidence)} · 肖像来源：BudgetPixel AI（CC BY 4.0）｜${state.finalSource === 'local' ? '<button class="toggle-link" onclick="renderFinalPersona(true)">用 AI 重新汇总</button>' : '基于探索证据'}</div>
+          <div class="pcard-foot">${e(d.evidence)} · 头像：人形剪影 / 卡通线描｜${state.finalSource === 'local' ? '<button class="toggle-link" onclick="renderFinalPersona(true)">用 AI 重新汇总</button>' : '基于探索证据'}</div>
         </div>
       </div>
     </div>`;
@@ -736,7 +742,7 @@ function uploadPortrait(event) {
       state.photo = cv.toDataURL('image/jpeg', 0.82);
       if (state.virtualHuman) state.virtualHuman.photo = state.photo;
       saveState(); renderPersonaCard(); renderVH();
-      toast('照片已保存（仅存本机浏览器）');
+      toast('头像已保存（仅存本机浏览器）');
     };
     img.src = reader.result;
   };
@@ -838,7 +844,7 @@ function renderJTBDCard() {
         ${sec('2 社会情感任务 · Social', d.social, '#f97316')}
         ${sec('3 个人情感任务 · Emotional', d.emotional, '#ec4899')}
         ${sec('4 约束与权衡 · Constraints', d.constraints, '#6366f1')}
-        <div class="pcard-foot" style="grid-column:1/-1">情境：${e((d.situation || []).join(' / '))}　｜　肖像：BudgetPixel AI（CC BY 4.0）${state.finalJTBDSource === 'local' ? '　<button class="toggle-link" onclick="renderFinalJTBD(true)">用 AI 重新汇总</button>' : ''}
+        <div class="pcard-foot" style="grid-column:1/-1">情境：${e((d.situation || []).join(' / '))}　｜　头像：人形剪影 / 卡通线描${state.finalJTBDSource === 'local' ? '　<button class="toggle-link" onclick="renderFinalJTBD(true)">用 AI 重新汇总</button>' : ''}
           <div style="float:right"><img src="${e(photo)}" alt="" style="width:34px;height:42px;object-fit:cover;border-radius:4px;vertical-align:middle"></div>
         </div>
       </div>
@@ -911,6 +917,7 @@ async function importProject(event) {
       virtualHuman: o.virtualHuman, vhSource: o.vhSource || 'import', photo: o.photo || o.virtualHuman.photo || '',
       answers: o.answers || {}, finalPersona: o.finalPersona || null, finalSource: 'import',
       jtbdContext: o.jtbdContext || buildJTBDContextFromVH(o.virtualHuman, o.vhInput),
+      jtbdContextConfirmed: Boolean(o.jtbdContextConfirmed),
       jtbdAnswers: o.jtbdAnswers || {}, finalJTBD: o.finalJTBD || null, finalJTBDSource: 'import',
       chat: o.chat || []
     };

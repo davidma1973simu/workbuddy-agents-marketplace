@@ -280,7 +280,7 @@ test('规范 8 模块默认折叠，仅在用户点击后展开', () => {
 });
 
 // 16. Persona 卡片：照片 + Bio + 关键事实 + 目标/挫败/行为/决策 + 单页 PPT
-test('Persona 卡片含照片、Bio、关键事实与有效信息，且导出单页 PPTX（非 Markdown）', () => {
+test('Persona 卡片含剪影头像、Bio、关键事实与有效信息，且导出单页 PPTX（非 Markdown）', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.ok(html.includes('onclick="downloadPersonaPPT()"'), '缺少下载单页 PPT 按钮');
   assert.ok(!html.includes('onclick="downloadPersona()"'), '不应再以 Markdown 作为主导出');
@@ -291,7 +291,7 @@ test('Persona 卡片含照片、Bio、关键事实与有效信息，且导出单
     experience: S.EXPLORE_CARDS.experience.cards.map(c => ({ card: c, answer: '体验回答' }))
   });
   const card = S.buildPersonaCard(p, vh);
-  assert.ok(card.name.includes('周慧兰') && card.photo.includes('senior_woman.jpg'), '缺少姓名或真实感照片');
+  assert.ok(card.name.includes('周慧兰') && card.photo.includes('senior_woman.jpg'), '缺少姓名或剪影头像');
   assert.ok(card.bio && card.facts.length >= 3 && card.goals.length && card.frustrations.length && card.behaviors.length);
   const P = require('./pptx.js');
   const photo = fs.readFileSync(path.join(__dirname, '..', card.photo));
@@ -314,6 +314,7 @@ test('JTBD 探索前须填场景挑战与用户任务和行动，AI/本地回答
   assert.ok(ans.includes('不敢在家长群里发消息'), '回答未采用使用者输入的情境');
   const js = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
   assert.ok(js.includes('function assertJTBDReady()') && js.includes('jtbdContextToText(state.jtbdContext)'), '探索 AI 提示词未结合 JTBD 情境');
+  assert.ok(js.includes('state.jtbdContextConfirmed = true'), '预填后仍需用户显式确认才能解锁');
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.ok(html.includes('id="jtbd-explore-body" hidden'), '探索区未做前置锁定');
 });
@@ -354,11 +355,17 @@ test('项目包可导出/导入，问 TA 综合主题、设定、探索、Person
 });
 
 // 20. 本地肖像资产齐全（无外网 CDN 依赖）
-test('内置东亚真实感肖像均本地存在，且与内置样例一一绑定', () => {
+test('内置人形剪影/卡通线描头像均本地存在，且与内置样例一一绑定，无真人照片', () => {
   const P = require('./portraits.js');
   assert.ok(P.PORTRAITS.length >= 8);
-  P.PORTRAITS.forEach(p => assert.ok(fs.existsSync(path.join(__dirname, '..', p.file)), '缺少肖像 ' + p.file));
-  VP_SAMPLES.forEach(v => assert.ok(fs.existsSync(path.join(__dirname, '..', v.photo)), v.id + ' 缺少照片'));
+  P.PORTRAITS.forEach(p => {
+    assert.ok(fs.existsSync(path.join(__dirname, '..', p.file)), '缺少头像 ' + p.file);
+    assert.ok(!/真人|BudgetPixel/.test(p.label), '不应标注真人照片来源');
+  });
+  VP_SAMPLES.forEach(v => assert.ok(fs.existsSync(path.join(__dirname, '..', v.photo)), v.id + ' 缺少头像'));
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  assert.ok(!js.includes('BudgetPixel') && !html.includes('BudgetPixel'), '不应残留真人照片署名');
 });
 
 console.log(`全部 ${passed} 项断言通过`);
