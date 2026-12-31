@@ -368,4 +368,36 @@ test('内置人形剪影/卡通线描头像均本地存在，且与内置样例�
   assert.ok(!js.includes('BudgetPixel') && !html.includes('BudgetPixel'), '不应残留真人照片署名');
 });
 
+// 21. 顶栏移除全局「问 TA」，标题一键回主页，三视图独立
+test('顶栏无全局问 TA；点击标题一键回主页；主页/归档页/设计舱三视图齐备', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const nav = html.slice(html.indexOf('<nav>'), html.indexOf('</nav>'));
+  assert.ok(!nav.includes('openChat()'), '顶部不应存在全局「问 TA」');
+  assert.ok(nav.includes('onclick="goHome()"') && nav.includes('title="一键回到主页"'), '标题未绑定回主页');
+  assert.ok(nav.includes('onclick="goArchive()"'), '缺少归档页入口');
+  ['view-home', 'view-archive', 'view-studio'].forEach(id => assert.ok(html.includes(`id="${id}"`), '缺少视图 ' + id));
+  const js = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  assert.ok(js.includes('function activateView(name)') && js.includes('function goHome()'), '缺少视图切换逻辑');
+});
+
+// 22. 主页：新启动项目 + 已启动项目与产出 + 归档页入口
+test('主页包含新启动项目表单、已启动的项目与产出、归档页入口', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  ['startNewProject()', 'new-proj-topic', 'home-projects-list', 'home-archive-num', 'archive-entry']
+    .forEach(k => assert.ok(html.includes(k), '主页缺少 ' + k));
+  const js = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  assert.ok(js.includes('function renderHome()') && js.includes('function renderArchive()'), '缺少主页/归档页渲染');
+  assert.ok(js.includes('Persona ${p.finalPersona') && js.includes('JTBD ${p.finalJTBD'), '项目列表未展示产出');
+});
+
+// 23. 多项目归档库：生成虚拟人后自动归档，问 TA 绑定具体项目
+test('多项目独立存储并自动归档，问 TA 基于具体项目上下文而非全局单例', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  assert.ok(js.includes("VP_PROJECTS_KEY    = 'vp_projects_v1'"), '缺少独立项目库');
+  assert.ok(js.includes('function createBlankProject(') && js.includes('function archiveCurrentProject('), '缺少新项目与归档函数');
+  assert.ok(js.includes('archiveCurrentProject(true)'), '生成虚拟人后未自动归档');
+  assert.ok(js.includes('function openProject(id)') && js.includes('function deleteProject(id'), '缺少项目打开与删除');
+  assert.ok(js.includes('function chatTarget()') && js.includes('openChat(projectId = state.id)'), '问 TA 未绑定具体项目');
+});
+
 console.log(`全部 ${passed} 项断言通过`);

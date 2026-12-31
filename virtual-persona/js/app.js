@@ -11,8 +11,11 @@ const VP_STATE_KEY       = 'vp_state_v1';
 const VP_CARDS_KEY       = 'vp_cards_v1';
 const VP_JTBD_CARDS_KEY  = 'vp_jtbd_cards_v1';
 const VP_AI_KEY          = 'vp_ai_config_v1';
+const VP_PROJECTS_KEY    = 'vp_projects_v1';   // 多项目归档库：每个主题/虚拟人一条记录
+const VP_ACTIVE_KEY      = 'vp_active_project_v1';
 
 let state = {
+  id: '', name: '', archived: false, createdAt: '', updatedAt: '', archivedAt: '',
   vhInput: { topic: '', scene: '', challenge: '', material: '' },
   virtualHuman: null, vhSource: '', photo: '', answers: {}, finalPersona: null, finalSource: '',
   jtbdContext: {}, jtbdContextConfirmed: false, jtbdAnswers: {}, finalJTBD: null, finalJTBDSource: '',
@@ -23,6 +26,7 @@ let currentCat = 'interview';
 let jtbdCards = loadJTBDCards();
 let currentJtbdCat = 'task';
 let cardMode = 'explore'; // explore = Step 2 三类卡片；jtbd = Step 4 JTBD 探索卡片
+let chatProjectId = '';   // 「问 TA」始终绑定到具体项目，不做全局单人对话
 
 // ── 存储 ──
 function loadCards() {
@@ -67,7 +71,249 @@ function loadState() {
 }
 function saveState() {
   state.cards = cards; state.jtbdCards = jtbdCards;
+  state.updatedAt = new Date().toISOString();
   try { localStorage.setItem(VP_STATE_KEY, JSON.stringify(state)); } catch (_) {}
+  if (state.id) {
+    upsertProject(projectFromState(state));
+    try { localStorage.setItem(VP_ACTIVE_KEY, state.id); } catch (_) {}
+  }
+  renderProjectBar();
+}
+
+// ── 多项目管理与自动归档 ──
+function uid() { return 'p_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7); }
+function loadProjects() {
+  try {
+    const list = JSON.parse(localStorage.getItem(VP_PROJECTS_KEY) || '[]');
+    return Array.isArray(list) ? list : [];
+  } catch (_) { return []; }
+}
+function saveProjects(list) {
+  try { localStorage.setItem(VP_PROJECTS_KEY, JSON.stringify(list)); } catch (_) {}
+  const archived = list.filter(p => p.archived).length;
+  const nav = document.getElementById('nav-archive-count');
+  if (nav) nav.textContent = String(archived);
+  const num = document.getElementById('home-archive-num');
+  if (num) num.textContent = String(archived);
+}
+/** 把当前工作状态摘成一条可归档、可迁移的项目记录 */
+function projectFromState(s) {
+  return {
+    id: s.id, name: s.name || s.vhInput?.topic || '未命名项目',
+    archived: Boolean(s.archived), createdAt: s.createdAt || new Date().toISOString(),
+    updatedAt: s.updatedAt || new Date().toISOString(), archivedAt: s.archivedAt || '',
+    vhInput: JSON.parse(JSON.stringify(s.vhInput || {})),
+    virtualHuman: s.virtualHuman ? JSON.parse(JSON.stringify(s.virtualHuman)) : null,
+    vhSource: s.vhSource || '', photo: s.photo || '',
+    answers: JSON.parse(JSON.stringify(s.answers || {})),
+    finalPersona: s.finalPersona || null, finalSource: s.finalSource || '',
+    jtbdContext: JSON.parse(JSON.stringify(s.jtbdContext || {})),
+    jtbdContextConfirmed: Boolean(s.jtbdContextConfirmed),
+    jtbdAnswers: JSON.parse(JSON.stringify(s.jtbdAnswers || {})),
+    finalJTBD: s.finalJTBD || null, finalJTBDSource: s.finalJTBDSource || '',
+    chat: JSON.parse(JSON.stringify(s.chat || [])),
+    cards: s.cards || null, jtbdCards: s.jtbdCards || null
+  };
+}
+function upsertProject(proj) {
+  if (!proj || !proj.id) return;
+  const list = loadProjects().filter(p => p.id !== proj.id);
+  list.unshift(proj);
+  saveProjects(list);
+}
+/** 新项目：独立 ID、独立状态，绝不覆盖已有归档项目 */
+function createBlankProject(vhInput = {}) {
+  const now = new Date().toISOString();
+  state = {
+    id: uid(), name: '', archived: false, createdAt: now, updatedAt: now, archivedAt: '',
+    vhInput: { topic: '', scene: '', challenge: '', material: '', ...vhInput },
+    virtualHuman: null, vhSource: '', photo: '', answers: {}, finalPersona: null, finalSource: '',
+    jtbdContext: {}, jtbdContextConfirmed: false, jtbdAnswers: {}, finalJTBD: null, finalJTBDSource: '',
+    chat: [], cards: JSON.parse(JSON.stringify(EXPLORE_CARDS)), jtbdCards: JSON.parse(JSON.stringify(JTBD_EXPLORE_CARDS))
+  };
+  cards = state.cards; jtbdCards = state.jtbdCards;
+  currentCat = 'interview'; currentJtbdCat = 'task'; cardMode = 'explore';
+  syncInputsFromState();
+}
+/** 生成虚拟人/载入样例/产出后自动归档，供未来复用 */
+function archiveCurrentProject(silent = false) {
+  if (!state.virtualHuman) return;
+  if (!state.id) state.id = uid();
+  if (!state.name) state.name = state.vhInput?.topic || (state.virtualHuman.portrait?.name || '未命名项目');
+  state.archived = true;
+  state.archivedAt = state.archivedAt || new Date().toISOString();
+  saveState();
+  if (!silent) toast('已归档：可在主页或归档页随时复用这位虚拟人');
+}
+/** 打开一条归档/进行中项目到五步设计舱 */
+function applyProject(p) {
+  if (!p) return;
+  state = {
+    ...state,
+    id: p.id, name: p.name || p.vhInput?.topic || '未命名项目',
+    archived: Boolean(p.archived), createdAt: p.createdAt || '', updatedAt: p.updatedAt || '', archivedAt: p.archivedAt || '',
+    vhInput: { topic: '', scene: '', challenge: '', material: '', ...(p.vhInput || {}) },
+    virtualHuman: p.virtualHuman || null, vhSource: p.vhSource || '', photo: p.photo || '',
+    answers: p.answers || {}, finalPersona: p.finalPersona || null, finalSource: p.finalSource || '',
+    jtbdContext: p.jtbdContext || {}, jtbdContextConfirmed: Boolean(p.jtbdContextConfirmed),
+    jtbdAnswers: p.jtbdAnswers || {}, finalJTBD: p.finalJTBD || null, finalJTBDSource: p.finalJTBDSource || '',
+    chat: Array.isArray(p.chat) ? p.chat : []
+  };
+  cards = (p.cards && p.cards.interview) ? p.cards : loadCards();
+  jtbdCards = (p.jtbdCards && p.jtbdCards.task) ? p.jtbdCards : loadJTBDCards();
+  if (state.virtualHuman && !isJTBDContextComplete(state.jtbdContext)) {
+    state.jtbdContext = buildJTBDContextFromVH(state.virtualHuman, state.vhInput);
+  }
+  syncInputsFromState();
+}
+function syncInputsFromState() {
+  ['vh-topic', 'vh-scene', 'vh-challenge', 'vh-material'].forEach((id, i) => {
+    const el = document.getElementById(id);
+    if (el) el.value = state.vhInput[['topic', 'scene', 'challenge', 'material'][i]] || '';
+  });
+}
+function projectStatus(p) {
+  const hasVH = Boolean(p.virtualHuman);
+  const hasP = Boolean(p.finalPersona), hasJ = Boolean(p.finalJTBD);
+  if (hasP && hasJ) return { label: '已完成 · 已归档', cls: 'high', text: '已完成' };
+  if (p.archived && hasVH) return { label: '已归档 · 进行中', cls: '', text: '已归档' };
+  return { label: '草稿', cls: 'low', text: '草稿' };
+}
+function answerCount(answers) {
+  return Object.values(answers || {}).reduce((n, arr) => n + (arr || []).filter(a => a?.answer?.trim()).length, 0);
+}
+function renderProjectBar() {
+  const nm = document.getElementById('project-bar-name');
+  if (nm) nm.textContent = state.name || state.vhInput?.topic || '未命名项目';
+  const st = document.getElementById('project-bar-status');
+  if (st) { const s = projectStatus(projectFromState(state)); st.textContent = s.label; st.className = 'badge ' + s.cls; }
+}
+function activateView(name) {
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
+  if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
+}
+function goHome() {
+  activateView('home'); renderHome(); renderProjectBar();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function goArchive() {
+  activateView('archive'); renderArchive(); renderProjectBar();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function goStudio() {
+  activateView('studio'); renderProjectBar(); renderVH(); renderCards(); renderJTBDContext(); renderDeliverable();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function archiveAndGoHome() {
+  archiveCurrentProject();
+  goHome();
+}
+function startNewProject() {
+  const get = id => (document.getElementById(id)?.value || '').trim();
+  const vhInput = { topic: get('new-proj-topic'), scene: get('new-proj-scene'), challenge: get('new-proj-challenge'), material: get('new-proj-material') };
+  const name = get('new-proj-name') || vhInput.topic;
+  if (!name && !vhInput.topic && !vhInput.scene && !vhInput.challenge) {
+    toast('请先填写创新主题方向或项目名称', 'error');
+    return;
+  }
+  createBlankProject(vhInput);
+  state.name = name;
+  saveState();
+  ['new-proj-name', 'new-proj-topic', 'new-proj-scene', 'new-proj-challenge', 'new-proj-material'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.value = '';
+  });
+  goStep(1);
+  toast('新项目已启动，生成虚拟人后自动归档');
+}
+function openProject(id) {
+  const p = loadProjects().find(x => x.id === id);
+  if (!p) { toast('项目不存在或已被删除', 'error'); return; }
+  applyProject(p);
+  saveState();
+  goStudio();
+}
+function deleteProject(id, ev) {
+  if (ev) ev.stopPropagation();
+  if (!confirm('确定删除这个项目及其归档记录？此操作不可撤销。')) return;
+  const list = loadProjects().filter(p => p.id !== id);
+  saveProjects(list);
+  if (state.id === id) {
+    if (list.length) applyProject(list[0]); else createBlankProject();
+    saveState();
+  }
+  renderHome(); renderArchive();
+  toast('项目已删除');
+}
+function renderItemHTML(p, inArchive) {
+  const e = escapeHtml;
+  const vh = p.virtualHuman, port = vh?.portrait || {};
+  const photo = p.photo || vh?.photo || '';
+  const s = projectStatus(p);
+  const name = vh ? (port.name || vh.name || '未命名虚拟人') : (p.name || '未命名项目');
+  const chips = [
+    `<span class="chip ${vh ? 'on' : ''}">虚拟人 ${vh ? '✓' : '—'}</span>`,
+    `<span class="chip ${answerCount(p.answers) ? 'on' : ''}">探索 ${answerCount(p.answers)}/18</span>`,
+    `<span class="chip ${p.finalPersona ? 'on' : ''}">Persona ${p.finalPersona ? '✓' : '—'}</span>`,
+    `<span class="chip ${p.finalJTBD ? 'on' : ''}">JTBD ${p.finalJTBD ? '✓' : '—'}</span>`,
+    p.archived ? '<span class="chip arch">已归档</span>' : ''
+  ].join('');
+  const sub = [p.vhInput?.topic, port.age && `${port.age} · ${port.occupation} · ${port.city}`, p.vhInput?.scene]
+    .filter(Boolean).join(' · ');
+  return `<div class="proj-item">
+    ${photo ? `<img src="${e(photo)}" alt="">` : '<div class="proj-avatar-ph">+</div>'}
+    <div class="proj-main">
+      <div class="proj-title">${e(name)} <span class="badge ${s.cls}">${e(s.label)}</span></div>
+      <div class="proj-sub">${e(sub || '尚未填写主题')}</div>
+      <div class="proj-chips">${chips}</div>
+      ${inArchive && p.archivedAt ? `<div class="muted" style="margin-top:6px">归档于 ${e(p.archivedAt.slice(0, 10))}</div>` : ''}
+    </div>
+    <div class="proj-actions">
+      <button class="btn btn-sm btn-primary" onclick="openProject('${e(p.id)}')">${p.archived && inArchive ? '打开复用' : '继续'}</button>
+      ${vh ? `<button class="btn btn-sm" onclick="openChat('${e(p.id)}')">问 TA</button>` : ''}
+      <button class="btn btn-sm" onclick="exportProjectById('${e(p.id)}', event)">导出</button>
+      <button class="btn btn-sm" onclick="deleteProject('${e(p.id)}', event)">删除</button>
+    </div>
+  </div>`;
+}
+function renderHome() {
+  const list = loadProjects().sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  const archived = list.filter(p => p.archived).length;
+  const stats = document.getElementById('home-stats');
+  if (stats) stats.innerHTML = [
+    ['项目总数', list.length], ['已归档', archived],
+    ['已产出 Persona', list.filter(p => p.finalPersona).length],
+    ['已产出 JTBD', list.filter(p => p.finalJTBD).length]
+  ].map(([k, v]) => `<div class="stat-pill"><b>${v}</b>${k}</div>`).join('');
+  const num = document.getElementById('home-archive-num');
+  if (num) num.textContent = String(archived);
+  const nav = document.getElementById('nav-archive-count');
+  if (nav) nav.textContent = String(archived);
+  const out = document.getElementById('home-projects-list');
+  if (out) out.innerHTML = list.length
+    ? list.map(p => renderItemHTML(p, false)).join('')
+    : '<div class="empty-state">还没有已启动的项目。填写上方「新启动项目」开始。</div>';
+}
+function renderArchive() {
+  const q = (document.getElementById('archive-search')?.value || '').trim().toLowerCase();
+  const list = loadProjects().filter(p => p.archived).sort((a, b) => String(b.archivedAt || b.updatedAt).localeCompare(String(a.archivedAt || a.updatedAt)));
+  const hit = q ? list.filter(p => {
+    const port = p.virtualHuman?.portrait || {};
+    return [p.name, p.vhInput?.topic, p.vhInput?.scene, port.name, port.occupation, port.city]
+      .some(v => String(v || '').toLowerCase().includes(q));
+  }) : list;
+  const out = document.getElementById('archive-list');
+  if (out) out.innerHTML = hit.length
+    ? hit.map(p => renderItemHTML(p, true)).join('')
+    : `<div class="empty-state">${list.length ? '没有匹配的归档项目' : '暂无归档。生成虚拟人或载入样例后会自动归档到这里。'}</div>`;
+}
+function exportProjectById(id, ev) {
+  if (ev) ev.stopPropagation();
+  const p = loadProjects().find(x => x.id === id);
+  if (!p) return;
+  const bundle = exportProjectBundle(p);
+  const name = (bundle.topic || p.name || '虚拟人项目').replace(/[\\/:*?"<>|]/g, '');
+  downloadText(`虚拟人项目包-${name}.json`, JSON.stringify(bundle, null, 2));
+  toast('项目包已导出（含主题、虚拟人、探索、Persona、JTBD）');
 }
 function escapeHtml(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
 function toast(msg, type = '') {
@@ -234,6 +480,8 @@ async function generateVirtualHuman() {
     }
     vh.source = 'ai';
     vh.photo = pickPortrait(vh);
+    if (!state.id) createBlankProject(inp);
+    state.name = inp.topic || state.name;
     state.virtualHuman = vh;
     state.photo = vh.photo;
     state.vhSource = 'ai';
@@ -244,9 +492,9 @@ async function generateVirtualHuman() {
     state.finalPersona = null;
     state.finalJTBD = null;
     state.chat = [];
-    saveState();
+    archiveCurrentProject(true);   // 生成即归档，供未来复用
     renderVH(); renderJTBDContext(); renderDeliverable();
-    toast('具体虚拟人已生成，5 问与质量门禁通过');
+    toast('具体虚拟人已生成并通过 5 问门禁，已自动归档');
   } catch (e) {
     renderVHFailure([`AI 调用失败：${describeAIError(e, cfg.provider)}`], '生成失败，已拒绝用空泛模板顶替');
   }
@@ -289,24 +537,15 @@ function renderSamplePicker() {
 function loadSample(id) {
   const s = (typeof VP_SAMPLES !== 'undefined' ? VP_SAMPLES : []).find(x => x.id === id);
   if (!s) return;
-  state.vhInput = { topic: s.topic, scene: s.scene, challenge: s.challenge, material: '' };
+  createBlankProject({ topic: s.topic, scene: s.scene, challenge: s.challenge, material: '' });
+  state.name = s.label || s.topic;
   state.virtualHuman = JSON.parse(JSON.stringify(s));
   state.photo = s.photo || pickPortrait(s);
   state.vhSource = 'sample';
-  state.answers = {};
   state.jtbdContext = buildJTBDContextFromVH(state.virtualHuman, state.vhInput);
-  state.jtbdContextConfirmed = false;
-  state.jtbdAnswers = {};
-  state.finalPersona = null;
-  state.finalJTBD = null;
-  state.chat = [];
-  ['vh-topic', 'vh-scene', 'vh-challenge', 'vh-material'].forEach((elId, i) => {
-    const el = document.getElementById(elId);
-    if (el) el.value = [s.topic, s.scene, s.challenge, ''][i];
-  });
-  saveState();
+  archiveCurrentProject(true);   // 样例也作为独立项目归档，不与已有项目互相覆盖
   renderVH(); renderCards(); renderJTBDContext(); renderDeliverable();
-  toast('已载入具体样例虚拟人，学员可直接用三类卡片探索');
+  toast('已载入具体样例虚拟人并自动归档，学员可直接用三类卡片探索');
 }
 
 /**
@@ -345,7 +584,6 @@ function renderVH() {
       <div class="muted" style="margin-top:6px">${e(p.oneLine || '')}　「${e(p.quote || '')}」</div>
       <div class="actions" style="margin-top:10px">
         <button class="btn btn-sm" onclick="toggleVHDetail()">展开规范 8 模块</button>
-        <button class="btn btn-sm" onclick="openChat()">问 TA</button>
         <button class="btn btn-sm" onclick="exportVH()">导出虚拟人</button>
         <button class="btn btn-sm" onclick="clearVirtualHuman()">换一位</button>
       </div>
@@ -373,6 +611,8 @@ function toggleVHDetail() {
 function clearVirtualHuman() {
   state.virtualHuman = null;
   state.vhSource = '';
+  state.archived = false;
+  state.archivedAt = '';
   state.answers = {};
   state.jtbdAnswers = {};
   state.finalPersona = null;
@@ -394,8 +634,12 @@ function exportVH() { if (!state.virtualHuman) return; downloadText(`虚拟人-$
 
 // ── Step 2 / Step 4：通用卡片探索（Step 2 三类卡片；Step 4 JTBD 探索卡片）──
 function goStep(n) {
+  activateView('studio');
   if (n >= 2 && !state.virtualHuman) { toast('请先让 AI 设计一位虚拟人', 'error'); goStep(1); return; }
   cardMode = (n === 4 || n === 5) ? 'jtbd' : 'explore';
+  if (!state.id) { createBlankProject(state.vhInput); saveState(); }
+  if (n === 3 && state.virtualHuman) archiveCurrentProject(true);  // 产出 Persona 后自动归档
+  if (n === 5 && state.virtualHuman) archiveCurrentProject(true);  // 产出 JTBD 后自动归档
   if (n === 3) renderFinalPersona();
   if (n === 5) renderFinalJTBD();
   document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
@@ -877,7 +1121,7 @@ function renderDeliverable() {
   out.innerHTML = `
     <div class="card deliverable">
       <h3>最终交付 · 两项可复用的核心资产</h3>
-      <div class="muted">已自动保存在本机浏览器；导出「项目包」即可迁移到另一台机器或分享给学员，随时问 TA 会综合主题、虚拟人设定、探索回答、Persona 与 JTBD 回应。</div>
+      <div class="muted">该项目已自动归档，可在主页或归档页随时打开复用；导出「项目包」即可迁移到另一台机器或分享给学员。「问 TA」会基于本项目的主题、虚拟人设定、探索回答、Persona 与 JTBD 综合回应。</div>
       <div class="d-grid">
         <div class="d-box">
           <b>1. 创新挑战主题</b>
@@ -893,9 +1137,10 @@ function renderDeliverable() {
         </div>
       </div>
       <div class="actions" style="margin-top:0">
-        <button class="btn btn-primary" onclick="openChat()">随时问 TA</button>
+        <button class="btn btn-primary" onclick="openChat(state.id)">问 TA</button>
         <button class="btn" onclick="exportProject()">导出项目包 .json</button>
         <button class="btn" onclick="document.getElementById('import-file').click()">导入项目包</button>
+        <button class="btn" onclick="archiveAndGoHome()">归档并回主页</button>
       </div>
     </div>`;
 }
@@ -911,53 +1156,71 @@ async function importProject(event) {
   try {
     const o = JSON.parse(await f.text());
     if (!validateProjectBundle(o)) throw new Error('文件格式不符');
-    state = {
-      ...state,
-      vhInput: { topic: '', scene: '', challenge: '', material: '', ...(o.vhInput || {}) },
-      virtualHuman: o.virtualHuman, vhSource: o.vhSource || 'import', photo: o.photo || o.virtualHuman.photo || '',
-      answers: o.answers || {}, finalPersona: o.finalPersona || null, finalSource: 'import',
-      jtbdContext: o.jtbdContext || buildJTBDContextFromVH(o.virtualHuman, o.vhInput),
-      jtbdContextConfirmed: Boolean(o.jtbdContextConfirmed),
-      jtbdAnswers: o.jtbdAnswers || {}, finalJTBD: o.finalJTBD || null, finalJTBDSource: 'import',
-      chat: o.chat || []
-    };
+    createBlankProject(o.vhInput || {});
+    state.name = o.topic || o.virtualHuman?.portrait?.name || '导入项目';
+    state.virtualHuman = o.virtualHuman;
+    state.vhSource = o.vhSource || 'import';
+    state.photo = o.photo || o.virtualHuman.photo || '';
+    state.answers = o.answers || {};
+    state.finalPersona = o.finalPersona || null; state.finalSource = 'import';
+    state.jtbdContext = o.jtbdContext || buildJTBDContextFromVH(o.virtualHuman, o.vhInput);
+    state.jtbdContextConfirmed = Boolean(o.jtbdContextConfirmed);
+    state.jtbdAnswers = o.jtbdAnswers || {};
+    state.finalJTBD = o.finalJTBD || null; state.finalJTBDSource = 'import';
+    state.chat = o.chat || [];
     if (o.cards?.interview) cards = o.cards;
     if (o.jtbdCards?.task) jtbdCards = o.jtbdCards;
-    ['vh-topic', 'vh-scene', 'vh-challenge', 'vh-material'].forEach((id, i) => {
-      const el = document.getElementById(id);
-      if (el) el.value = [state.vhInput.topic, state.vhInput.scene, state.vhInput.challenge, state.vhInput.material][i] || '';
-    });
-    saveState(); renderVH(); renderCards(); renderJTBDContext();
+    archiveCurrentProject(true);   // 导入即作为独立项目归档
+    goStudio();
     if (state.finalPersona) renderPersonaCard();
     if (state.finalJTBD) renderJTBDCard();
-    renderDeliverable(); renderChat();
-    toast('项目包已导入，可继续使用与对话');
+    renderChat();
+    toast('项目包已导入并归档，可继续使用与问 TA');
   } catch (e) {
     toast('导入失败：' + e.message, 'error');
   } finally { event.target.value = ''; }
 }
 
-// ── 随时问 TA：综合主题、设定、探索、Persona 与 JTBD ──
-function openChat() {
-  if (!state.virtualHuman) { toast('请先设计或载入一位虚拟人', 'error'); return; }
+// ── 项目级「问 TA」：只针对某个具体项目/虚拟人，不做全局单人对话 ──
+function chatTarget() {
+  if (chatProjectId && chatProjectId !== state.id) {
+    return loadProjects().find(p => p.id === chatProjectId) || state;
+  }
+  return state;
+}
+function persistChatTarget(target) {
+  if (target === state) { saveState(); return; }
+  target.updatedAt = new Date().toISOString();
+  const list = loadProjects().map(p => p.id === target.id ? { ...p, chat: target.chat } : p);
+  saveProjects(list);
+}
+function openChat(projectId = state.id) {
+  const target = (projectId && projectId !== state.id)
+    ? loadProjects().find(p => p.id === projectId)
+    : state;
+  if (!target || !target.virtualHuman) { toast('请先设计或载入一位虚拟人', 'error'); return; }
+  chatProjectId = target.id || '';
   renderChat();
   document.getElementById('chat-drawer').hidden = false;
   setTimeout(() => document.getElementById('chat-input')?.focus(), 50);
 }
-function closeChat() { document.getElementById('chat-drawer').hidden = true; }
+function closeChat() { document.getElementById('chat-drawer').hidden = true; chatProjectId = ''; }
 function renderChat() {
-  const vh = state.virtualHuman;
+  const t = chatTarget();
+  const vh = t?.virtualHuman;
   if (!vh) return;
   const p = vh.portrait || {};
-  const photo = state.photo || pickPortrait(vh);
+  const photo = t.photo || pickPortrait(vh);
   const av = document.getElementById('chat-avatar');
   if (av) av.src = photo;
   const nm = document.getElementById('chat-name');
   if (nm) nm.textContent = p.name || vh.name || '虚拟人对话';
+  const sub = document.getElementById('chat-sub');
+  if (sub) sub.textContent = t.vhInput?.topic ? `主题：${t.vhInput.topic}` : '基于当前项目上下文回应';
   const box = document.getElementById('chat-msgs');
   if (!box) return;
-  const welcome = { role: 'ta', text: `我是${p.name || (vh.name || '').replace(/（.*?）/g, '')}。关于「${state.vhInput?.topic || '这个主题'}」，你想问我什么？`, source: '' };
-  const msgs = [welcome, ...(state.chat || [])];
+  const welcome = { role: 'ta', text: `我是${p.name || (vh.name || '').replace(/（.*?）/g, '')}。关于「${t.vhInput?.topic || '这个主题'}」，你想问我什么？`, source: '' };
+  const msgs = [welcome, ...(t.chat || [])];
   box.innerHTML = msgs.map(m => `<div class="chat-msg ${m.role === 'me' ? 'me' : 'ta'}">${escapeHtml(m.text)}${m.source ? `<div class="chat-src">${escapeHtml(m.source)}</div>` : ''}</div>`).join('');
   box.scrollTop = box.scrollHeight;
 }
@@ -966,16 +1229,18 @@ async function sendChat(event) {
   if (event) event.preventDefault();
   const input = document.getElementById('chat-input');
   const q = (input?.value || '').trim();
-  if (!q || !state.virtualHuman) return;
+  const t = chatTarget();
+  if (!q || !t?.virtualHuman) return;
   input.value = '';
-  state.chat.push({ role: 'me', text: q });
-  saveState(); renderChat();
+  if (!Array.isArray(t.chat)) t.chat = [];
+  t.chat.push({ role: 'me', text: q });
+  persistChatTarget(t); renderChat();
   const cfg = getVPAIConfig();
   let answer = '', source = '';
   try {
     if (!cfg.enabled || !cfg.apiKey) throw new Error('未配置 AI Key');
-    const ctx = buildChatContext(state);
-    const history = (state.chat || []).slice(-9, -1).map(m => `${m.role === 'me' ? '学员' : '我'}：${m.text}`).join('\n');
+    const ctx = buildChatContext(t);
+    const history = (t.chat || []).slice(-9, -1).map(m => `${m.role === 'me' ? '学员' : '我'}：${m.text}`).join('\n');
     answer = stripCodeFence(await callAI(
       CHAT_SYSTEM_PROMPT,
       `${ctx}\n\n【最近对话】\n${history}\n\n【学员现在问我】${q}\n\n请以这位虚拟人的第一人称直接回答：`,
@@ -983,26 +1248,38 @@ async function sendChat(event) {
     )).replace(/^["']|["']$/g, '').trim();
     source = 'AI · 综合上下文回应';
   } catch (e) {
-    answer = buildLocalChatAnswer(q, state);
+    answer = buildLocalChatAnswer(q, t);
     source = cfg.enabled ? '本地上下文引擎（AI 调用失败：' + describeAIError(e, cfg.provider) + '）' : '本地上下文引擎 · 配置 AI Key 可由模型实时扮演';
   }
-  state.chat.push({ role: 'ta', text: answer, source });
-  saveState(); renderChat();
+  t.chat.push({ role: 'ta', text: answer, source });
+  persistChatTarget(t); renderChat();
 }
 
-// ── 初始化 ──
+// ── 初始化：迁移旧单项目状态到多项目归档库，默认进主页 ──
 document.addEventListener('DOMContentLoaded', () => {
   loadState();
   if (!state.jtbdAnswers || typeof state.jtbdAnswers !== 'object') state.jtbdAnswers = {};
   if (!isJTBDContextComplete(state.jtbdContext) && state.virtualHuman) {
     state.jtbdContext = buildJTBDContextFromVH(state.virtualHuman, state.vhInput);
   }
-  ['vh-topic', 'vh-scene', 'vh-challenge', 'vh-material'].forEach((id, i) => {
-    const el = document.getElementById(id);
-    if (el) el.value = state.vhInput[['topic', 'scene', 'challenge', 'material'][i]] || '';
-  });
-  renderVH();
-  renderCards();
-  renderJTBDContext();
-  renderDeliverable();
+  let projects = loadProjects();
+  if (!projects.length && (state.virtualHuman || state.vhInput?.topic)) {
+    if (!state.id) state.id = uid();
+    state.name = state.name || state.vhInput?.topic || state.virtualHuman?.portrait?.name || '未命名项目';
+    state.archived = Boolean(state.virtualHuman);
+    state.createdAt = state.createdAt || new Date().toISOString();
+    state.updatedAt = state.createdAt;
+    state.archivedAt = state.archived ? (state.archivedAt || new Date().toISOString()) : '';
+    projects = [projectFromState(state)];
+    saveProjects(projects);
+  }
+  if (!state.id && projects.length) applyProject(projects[0]);
+  syncInputsFromState();
+  renderProjectBar();
+  const hash = (location.hash || '').replace('#', '');
+  const view = ['home', 'archive', 'studio'].includes(hash) ? hash : 'home';
+  activateView(view);
+  if (view === 'home') renderHome();
+  if (view === 'archive') renderArchive();
+  if (view === 'studio') { renderVH(); renderCards(); renderJTBDContext(); renderDeliverable(); }
 });
