@@ -12,10 +12,11 @@ const VP_CARDS_KEY       = 'vp_cards_v1';
 const VP_JTBD_CARDS_KEY  = 'vp_jtbd_cards_v1';
 const VP_AI_KEY          = 'vp_ai_config_v1';
 const VP_PROJECTS_KEY    = 'vp_projects_v1';   // 多项目归档库：每个主题/虚拟人一条记录
+const VP_VH_LIBRARY_KEY  = 'vp_virtual_humans_v1'; // 已生成虚拟人独立资产库，永不因换项目丢失
 const VP_ACTIVE_KEY      = 'vp_active_project_v1';
 
 let state = {
-  id: '', name: '', archived: false, createdAt: '', updatedAt: '', archivedAt: '',
+  id: '', name: '', archived: false, finished: false, finishedAt: '', vhId: '', createdAt: '', updatedAt: '', archivedAt: '',
   vhInput: { topic: '', scene: '', challenge: '', material: '' },
   virtualHuman: null, vhSource: '', photo: '', answers: {}, finalPersona: null, finalSource: '',
   jtbdContext: {}, jtbdContextConfirmed: false, jtbdAnswers: {}, finalJTBD: null, finalJTBDSource: '',
@@ -90,17 +91,52 @@ function loadProjects() {
 }
 function saveProjects(list) {
   try { localStorage.setItem(VP_PROJECTS_KEY, JSON.stringify(list)); } catch (_) {}
-  const archived = list.filter(p => p.archived).length;
   const nav = document.getElementById('nav-archive-count');
-  if (nav) nav.textContent = String(archived);
+  if (nav) nav.textContent = String(list.length);
   const num = document.getElementById('home-archive-num');
-  if (num) num.textContent = String(archived);
+  if (num) num.textContent = String(list.length);
+}
+
+// ── 已生成虚拟人独立资产库 ──
+function loadVHLibrary() {
+  try {
+    const list = JSON.parse(localStorage.getItem(VP_VH_LIBRARY_KEY) || '[]');
+    return Array.isArray(list) ? list : [];
+  } catch (_) { return []; }
+}
+function saveVHLibrary(list) {
+  try { localStorage.setItem(VP_VH_LIBRARY_KEY, JSON.stringify(list)); } catch (_) {}
+  const nav = document.getElementById('nav-vh-count');
+  if (nav) nav.textContent = String(list.length);
+  const num = document.getElementById('home-vh-num');
+  if (num) num.textContent = String(list.length);
+}
+/** 每个生成过的虚拟人登记一次，按 vhId 去重；换项目也不丢 */
+function registerVirtualHuman(vh, projectId, photo, topic, source, createdAt) {
+  if (!vh) return '';
+  const vhId = vh.vhId || ('vh_' + String(projectId || '').replace(/^p_/, '') + '_' + Math.random().toString(36).slice(2, 6));
+  vh.vhId = vhId;
+  const entry = {
+    vhId, projectId: projectId || '', topic: topic || '',
+    name: vh.portrait?.name || vh.name || '未命名虚拟人', portrait: vh.portrait || {},
+    photo: photo || vh.photo || '', confidence: vh.confidence || '',
+    modules: JSON.parse(JSON.stringify(vh.modules || {})),
+    fourCards: Array.isArray(vh.fourCards) ? vh.fourCards.slice() : [],
+    evidence: vh.evidence || null,
+    source: source || vh.source || 'ai',
+    createdAt: createdAt || new Date().toISOString()
+  };
+  const list = loadVHLibrary().filter(x => x.vhId !== vhId);
+  list.unshift(entry);
+  saveVHLibrary(list);
+  return vhId;
 }
 /** 把当前工作状态摘成一条可归档、可迁移的项目记录 */
 function projectFromState(s) {
   return {
     id: s.id, name: s.name || s.vhInput?.topic || '未命名项目',
-    archived: Boolean(s.archived), createdAt: s.createdAt || new Date().toISOString(),
+    archived: Boolean(s.archived), finished: Boolean(s.finished), finishedAt: s.finishedAt || '', vhId: s.vhId || '',
+    createdAt: s.createdAt || new Date().toISOString(),
     updatedAt: s.updatedAt || new Date().toISOString(), archivedAt: s.archivedAt || '',
     vhInput: JSON.parse(JSON.stringify(s.vhInput || {})),
     virtualHuman: s.virtualHuman ? JSON.parse(JSON.stringify(s.virtualHuman)) : null,
@@ -135,25 +171,31 @@ function createBlankProject(vhInput = {}) {
   currentCat = 'interview'; currentJtbdCat = 'task'; cardMode = 'explore';
   syncInputsFromState();
 }
-/** 生成虚拟人/载入样例/产出后自动归档，供未来复用 */
+/** 生成虚拟人/载入样例/产出后自动进入归档页，并登记到虚拟人资产库 */
 function archiveCurrentProject(silent = false) {
-  if (!state.virtualHuman) return;
   if (!state.id) state.id = uid();
-  if (!state.name) state.name = state.vhInput?.topic || (state.virtualHuman.portrait?.name || '未命名项目');
+  if (!state.name) state.name = state.vhInput?.topic || (state.virtualHuman?.portrait?.name || '未命名项目');
   state.archived = true;
   state.archivedAt = state.archivedAt || new Date().toISOString();
+  if (state.virtualHuman) {
+    state.vhId = registerVirtualHuman(state.virtualHuman, state.id, state.photo, state.vhInput?.topic, state.vhSource, state.createdAt);
+    state.virtualHuman.vhId = state.vhId;
+  }
   saveState();
-  if (!silent) toast('已归档：可在主页或归档页随时复用这位虚拟人');
+  if (!silent) toast('项目已归档，可在归档页随时复用');
 }
 /** 打开一条归档/进行中项目到五步设计舱 */
 function applyProject(p) {
   if (!p) return;
+  const vh = p.virtualHuman || null;
+  const vhId = vh ? registerVirtualHuman(vh, p.id, p.photo || vh.photo, p.vhInput?.topic, p.vhSource, p.createdAt) : '';
   state = {
     ...state,
     id: p.id, name: p.name || p.vhInput?.topic || '未命名项目',
-    archived: Boolean(p.archived), createdAt: p.createdAt || '', updatedAt: p.updatedAt || '', archivedAt: p.archivedAt || '',
+    archived: Boolean(p.archived), finished: Boolean(p.finished), finishedAt: p.finishedAt || '', vhId,
+    createdAt: p.createdAt || '', updatedAt: p.updatedAt || '', archivedAt: p.archivedAt || '',
     vhInput: { topic: '', scene: '', challenge: '', material: '', ...(p.vhInput || {}) },
-    virtualHuman: p.virtualHuman || null, vhSource: p.vhSource || '', photo: p.photo || '',
+    virtualHuman: vh, vhSource: p.vhSource || '', photo: p.photo || '',
     answers: p.answers || {}, finalPersona: p.finalPersona || null, finalSource: p.finalSource || '',
     jtbdContext: p.jtbdContext || {}, jtbdContextConfirmed: Boolean(p.jtbdContextConfirmed),
     jtbdAnswers: p.jtbdAnswers || {}, finalJTBD: p.finalJTBD || null, finalJTBDSource: p.finalJTBDSource || '',
@@ -172,21 +214,35 @@ function syncInputsFromState() {
     if (el) el.value = state.vhInput[['topic', 'scene', 'challenge', 'material'][i]] || '';
   });
 }
-function projectStatus(p) {
-  const hasVH = Boolean(p.virtualHuman);
-  const hasP = Boolean(p.finalPersona), hasJ = Boolean(p.finalJTBD);
-  if (hasP && hasJ) return { label: '已完成 · 已归档', cls: 'high', text: '已完成' };
-  if (p.archived && hasVH) return { label: '已归档 · 进行中', cls: '', text: '已归档' };
-  return { label: '草稿', cls: 'low', text: '草稿' };
-}
 function answerCount(answers) {
   return Object.values(answers || {}).reduce((n, arr) => n + (arr || []).filter(a => a?.answer?.trim()).length, 0);
+}
+/** 项目完整度：对应五步流程，逐项可核对 */
+function projectComplete(p) {
+  const a = p.answers || {};
+  const exploreOk = ['interview', 'observe', 'experience'].every(cat => (a[cat] || []).some(x => x?.answer?.trim()));
+  const jtbdOk = Boolean(p.jtbdContextConfirmed) && answerCount(p.jtbdAnswers) > 0;
+  const items = [
+    { label: '虚拟人', ok: Boolean(p.virtualHuman) },
+    { label: '三类探索', ok: exploreOk },
+    { label: 'Persona', ok: Boolean(p.finalPersona) },
+    { label: 'JTBD 情境与探索', ok: jtbdOk },
+    { label: '最终 JTBD', ok: Boolean(p.finalJTBD) }
+  ];
+  return { done: items.filter(i => i.ok).length, total: items.length, items };
+}
+function projectStatus(p) {
+  if (p.finished) return { label: '已结束归档', cls: 'high' };
+  if (p.virtualHuman) return { label: '进行中', cls: '' };
+  return { label: '草稿', cls: 'low' };
 }
 function renderProjectBar() {
   const nm = document.getElementById('project-bar-name');
   if (nm) nm.textContent = state.name || state.vhInput?.topic || '未命名项目';
   const st = document.getElementById('project-bar-status');
   if (st) { const s = projectStatus(projectFromState(state)); st.textContent = s.label; st.className = 'badge ' + s.cls; }
+  const cp = document.getElementById('project-bar-complete');
+  if (cp) { const c = projectComplete(projectFromState(state)); cp.textContent = `完整度 ${c.done}/${c.total}`; }
 }
 function activateView(name) {
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
@@ -200,13 +256,55 @@ function goArchive() {
   activateView('archive'); renderArchive(); renderProjectBar();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
+function goVirtualHumans() {
+  activateView('vh'); renderVirtualHumans(); renderProjectBar();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
 function goStudio() {
   activateView('studio'); renderProjectBar(); renderVH(); renderCards(); renderJTBDContext(); renderDeliverable();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
-function archiveAndGoHome() {
-  archiveCurrentProject();
-  goHome();
+/** 每个项目的「完整度 + 结束归档」开关；结束归档后仍可重新打开继续 */
+function finishAndArchive() {
+  if (!state.id) { createBlankProject(state.vhInput); saveState(); }
+  const c = projectComplete(projectFromState(state));
+  if (!state.finished) {
+    if (c.done < c.total && !confirm(`当前项目完整度 ${c.done}/${c.total}，还有未完成步骤。确定结束并归档？归档后仍可重新打开继续。`)) return;
+    state.finished = true;
+    state.finishedAt = new Date().toISOString();
+  } else {
+    state.finished = false;
+    state.finishedAt = '';
+  }
+  state.archived = true;
+  state.archivedAt = state.archivedAt || new Date().toISOString();
+  saveState();
+  renderArchive(); renderDeliverable();
+  toast(state.finished ? '项目已完整结束归档，可在归档页随时打开复用' : '已取消结束归档，可继续编辑');
+}
+function finishProjectById(id, ev) {
+  if (ev) ev.stopPropagation();
+  const p = loadProjects().find(x => x.id === id);
+  if (!p) return;
+  const c = projectComplete(p);
+  if (!p.finished && c.done < c.total && !confirm(`该项目完整度 ${c.done}/${c.total}，确定结束并归档？归档后仍可重新打开继续。`)) return;
+  p.finished = !p.finished;
+  p.finishedAt = p.finished ? new Date().toISOString() : '';
+  p.archived = true;
+  p.archivedAt = p.archivedAt || new Date().toISOString();
+  const list = loadProjects().map(x => x.id === id ? p : x);
+  saveProjects(list);
+  if (state.id === id) applyProject(p);
+  renderProjectBar(); renderArchive(); renderDeliverable();
+  toast(p.finished ? '项目已结束归档' : '已取消结束归档，可继续编辑');
+}
+function toggleNewProject() {
+  const body = document.getElementById('new-proj-body');
+  const arrow = document.getElementById('new-proj-arrow');
+  if (!body) return;
+  body.hidden = !body.hidden;
+  if (arrow) arrow.textContent = body.hidden ? '展开 ▾' : '收起 ▴';
+  if (!body.hidden) document.getElementById('new-proj-topic')?.focus();
 }
 function startNewProject() {
   const get = id => (document.getElementById(id)?.value || '').trim();
@@ -222,8 +320,12 @@ function startNewProject() {
   ['new-proj-name', 'new-proj-topic', 'new-proj-scene', 'new-proj-challenge', 'new-proj-material'].forEach(id => {
     const el = document.getElementById(id); if (el) el.value = '';
   });
+  const body = document.getElementById('new-proj-body');
+  if (body) body.hidden = true;
+  const arrow = document.getElementById('new-proj-arrow');
+  if (arrow) arrow.textContent = '展开 ▾';
   goStep(1);
-  toast('新项目已启动，生成虚拟人后自动归档');
+  toast('新项目已启动，生成虚拟人后自动进入归档页');
 }
 function openProject(id) {
   const p = loadProjects().find(x => x.id === id);
@@ -234,7 +336,7 @@ function openProject(id) {
 }
 function deleteProject(id, ev) {
   if (ev) ev.stopPropagation();
-  if (!confirm('确定删除这个项目及其归档记录？此操作不可撤销。')) return;
+  if (!confirm('确定删除这个项目及其归档记录？此操作不可撤销（已生成虚拟人仍保留在虚拟人资产库）。')) return;
   const list = loadProjects().filter(p => p.id !== id);
   saveProjects(list);
   if (state.id === id) {
@@ -242,20 +344,26 @@ function deleteProject(id, ev) {
     saveState();
   }
   renderHome(); renderArchive();
-  toast('项目已删除');
+  toast('项目已删除，虚拟人资产仍可复用');
 }
-function renderItemHTML(p, inArchive) {
+let archiveFilter = 'all';
+function setArchiveFilter(f) {
+  archiveFilter = f;
+  document.querySelectorAll('#archive-filters .filter-tab').forEach(b => b.classList.toggle('active', b.dataset.filter === f));
+  renderArchive();
+}
+function renderItemHTML(p) {
   const e = escapeHtml;
   const vh = p.virtualHuman, port = vh?.portrait || {};
   const photo = p.photo || vh?.photo || '';
-  const s = projectStatus(p);
+  const s = projectStatus(p), c = projectComplete(p);
   const name = vh ? (port.name || vh.name || '未命名虚拟人') : (p.name || '未命名项目');
   const chips = [
     `<span class="chip ${vh ? 'on' : ''}">虚拟人 ${vh ? '✓' : '—'}</span>`,
     `<span class="chip ${answerCount(p.answers) ? 'on' : ''}">探索 ${answerCount(p.answers)}/18</span>`,
     `<span class="chip ${p.finalPersona ? 'on' : ''}">Persona ${p.finalPersona ? '✓' : '—'}</span>`,
     `<span class="chip ${p.finalJTBD ? 'on' : ''}">JTBD ${p.finalJTBD ? '✓' : '—'}</span>`,
-    p.archived ? '<span class="chip arch">已归档</span>' : ''
+    p.finished ? '<span class="chip arch">已结束归档</span>' : ''
   ].join('');
   const sub = [p.vhInput?.topic, port.age && `${port.age} · ${port.occupation} · ${port.city}`, p.vhInput?.scene]
     .filter(Boolean).join(' · ');
@@ -265,10 +373,13 @@ function renderItemHTML(p, inArchive) {
       <div class="proj-title">${e(name)} <span class="badge ${s.cls}">${e(s.label)}</span></div>
       <div class="proj-sub">${e(sub || '尚未填写主题')}</div>
       <div class="proj-chips">${chips}</div>
-      ${inArchive && p.archivedAt ? `<div class="muted" style="margin-top:6px">归档于 ${e(p.archivedAt.slice(0, 10))}</div>` : ''}
+      <div class="muted" style="margin-top:6px">完整度 ${c.done}/${c.total} · ${c.items.map(i => e(i.label) + (i.ok ? '✓' : '—')).join(' / ')}</div>
+      <div class="complete-bar"><div class="complete-fill" style="width:${Math.round(c.done / c.total * 100)}%"></div></div>
+      ${p.finishedAt ? `<div class="muted" style="margin-top:6px">结束归档于 ${e(p.finishedAt.slice(0, 10))}</div>` : ''}
     </div>
     <div class="proj-actions">
-      <button class="btn btn-sm btn-primary" onclick="openProject('${e(p.id)}')">${p.archived && inArchive ? '打开复用' : '继续'}</button>
+      <button class="btn btn-sm btn-primary" onclick="openProject('${e(p.id)}')">${p.finished ? '打开复用' : '继续'}</button>
+      <button class="btn btn-sm" onclick="finishProjectById('${e(p.id)}', event)">${p.finished ? '重新打开' : '结束归档'}</button>
       ${vh ? `<button class="btn btn-sm" onclick="openChat('${e(p.id)}')">问 TA</button>` : ''}
       <button class="btn btn-sm" onclick="exportProjectById('${e(p.id)}', event)">导出</button>
       <button class="btn btn-sm" onclick="deleteProject('${e(p.id)}', event)">删除</button>
@@ -277,34 +388,81 @@ function renderItemHTML(p, inArchive) {
 }
 function renderHome() {
   const list = loadProjects().sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
-  const archived = list.filter(p => p.archived).length;
+  const vhCount = loadVHLibrary().length;
   const stats = document.getElementById('home-stats');
   if (stats) stats.innerHTML = [
-    ['项目总数', list.length], ['已归档', archived],
+    ['项目总数', list.length], ['已结束归档', list.filter(p => p.finished).length],
+    ['已生成虚拟人', vhCount],
     ['已产出 Persona', list.filter(p => p.finalPersona).length],
     ['已产出 JTBD', list.filter(p => p.finalJTBD).length]
   ].map(([k, v]) => `<div class="stat-pill"><b>${v}</b>${k}</div>`).join('');
   const num = document.getElementById('home-archive-num');
-  if (num) num.textContent = String(archived);
+  if (num) num.textContent = String(list.length);
   const nav = document.getElementById('nav-archive-count');
-  if (nav) nav.textContent = String(archived);
-  const out = document.getElementById('home-projects-list');
-  if (out) out.innerHTML = list.length
-    ? list.map(p => renderItemHTML(p, false)).join('')
-    : '<div class="empty-state">还没有已启动的项目。填写上方「新启动项目」开始。</div>';
+  if (nav) nav.textContent = String(list.length);
+  const vnum = document.getElementById('home-vh-num');
+  if (vnum) vnum.textContent = String(vhCount);
+  const vnav = document.getElementById('nav-vh-count');
+  if (vnav) vnav.textContent = String(vhCount);
 }
 function renderArchive() {
   const q = (document.getElementById('archive-search')?.value || '').trim().toLowerCase();
-  const list = loadProjects().filter(p => p.archived).sort((a, b) => String(b.archivedAt || b.updatedAt).localeCompare(String(a.archivedAt || a.updatedAt)));
-  const hit = q ? list.filter(p => {
+  const list = loadProjects().sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  const filtered = list.filter(p => archiveFilter === 'active' ? !p.finished : archiveFilter === 'finished' ? p.finished : true);
+  const hit = q ? filtered.filter(p => {
     const port = p.virtualHuman?.portrait || {};
     return [p.name, p.vhInput?.topic, p.vhInput?.scene, port.name, port.occupation, port.city]
       .some(v => String(v || '').toLowerCase().includes(q));
-  }) : list;
+  }) : filtered;
   const out = document.getElementById('archive-list');
   if (out) out.innerHTML = hit.length
-    ? hit.map(p => renderItemHTML(p, true)).join('')
-    : `<div class="empty-state">${list.length ? '没有匹配的归档项目' : '暂无归档。生成虚拟人或载入样例后会自动归档到这里。'}</div>`;
+    ? hit.map(renderItemHTML).join('')
+    : `<div class="empty-state">${list.length ? '没有匹配的项目' : '暂无已启动项目。回主页点「＋ 新启动项目」开始。'}</div>`;
+}
+/** 已生成虚拟人资产库：独立留存、可复用、可问 TA、可导出 */
+function renderVirtualHumans() {
+  const q = (document.getElementById('vh-search')?.value || '').trim().toLowerCase();
+  const list = loadVHLibrary().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  const hit = q ? list.filter(v => [v.name, v.portrait?.occupation, v.portrait?.city, v.topic]
+    .some(x => String(x || '').toLowerCase().includes(q))) : list;
+  const e = escapeHtml;
+  const out = document.getElementById('vh-lib-list');
+  if (!out) return;
+  out.innerHTML = hit.length ? hit.map(v => `<div class="vh-lib-item">
+    <img src="${e(v.photo || '')}" alt="">
+    <div class="proj-main">
+      <div class="proj-title">${e(v.name)} <span class="badge">${e(v.source === 'sample' ? '教学样例' : v.source === 'reuse' ? '复用' : 'AI 生成')}</span></div>
+      <div class="proj-sub">${e([v.portrait?.age, v.portrait?.occupation, v.portrait?.city].filter(Boolean).join(' · '))}</div>
+      <div class="proj-sub">项目主题：${e(v.topic || '—')} · ${e(String(v.createdAt || '').slice(0, 10))}</div>
+      <div class="proj-actions" style="margin-top:10px">
+        <button class="btn btn-sm btn-primary" onclick="reuseVirtualHuman('${e(v.vhId)}')">复用到新项目</button>
+        ${v.projectId ? `<button class="btn btn-sm" onclick="openProject('${e(v.projectId)}')">打开所在项目</button>
+        <button class="btn btn-sm" onclick="openChat('${e(v.projectId)}')">问 TA</button>` : ''}
+        <button class="btn btn-sm" onclick="exportVHById('${e(v.vhId)}')">导出规范</button>
+      </div>
+    </div>
+  </div>`).join('') : '<div class="empty-state">还没有已生成的虚拟人。启动项目并生成虚拟人后会自动收录到这里。</div>';
+}
+function reuseVirtualHuman(vhId) {
+  const v = loadVHLibrary().find(x => x.vhId === vhId);
+  if (!v) { toast('虚拟人不存在', 'error'); return; }
+  const vh = { name: v.name, portrait: v.portrait, photo: v.photo, confidence: v.confidence, modules: v.modules, fourCards: v.fourCards, evidence: v.evidence, vhId: v.vhId, source: 'reuse' };
+  createBlankProject({ topic: v.topic || '', scene: '', challenge: '', material: '' });
+  state.name = v.topic || (v.name + ' · 复用项目');
+  state.virtualHuman = vh;
+  state.photo = v.photo || pickPortrait(vh);
+  state.vhSource = 'reuse';
+  state.vhId = v.vhId;
+  state.jtbdContext = buildJTBDContextFromVH(vh, state.vhInput);
+  archiveCurrentProject(true);
+  goStep(1);
+  toast('已复用已生成虚拟人，无需重新创造');
+}
+function exportVHById(vhId) {
+  const v = loadVHLibrary().find(x => x.vhId === vhId);
+  if (!v) return;
+  downloadText(`虚拟人-${(v.name || '未命名').replace(/[\\/:*?"<>|]/g, '')}.md`,
+    virtualHumanToMarkdown({ name: v.name, portrait: v.portrait, confidence: v.confidence, modules: v.modules, fourCards: v.fourCards, evidence: v.evidence }));
 }
 function exportProjectById(id, ev) {
   if (ev) ev.stopPropagation();
@@ -537,13 +695,26 @@ function renderSamplePicker() {
 function loadSample(id) {
   const s = (typeof VP_SAMPLES !== 'undefined' ? VP_SAMPLES : []).find(x => x.id === id);
   if (!s) return;
-  createBlankProject({ topic: s.topic, scene: s.scene, challenge: s.challenge, material: '' });
-  state.name = s.label || s.topic;
+  // 当前项目若还没有虚拟人，直接装入当前项目；已有虚拟人时才新建项目，避免「水杯」这类草稿被架空
+  if (!state.id || state.virtualHuman) {
+    createBlankProject({ topic: s.topic, scene: s.scene, challenge: s.challenge, material: '' });
+    state.name = s.label || s.topic;
+  } else {
+    state.vhInput = { topic: s.topic, scene: s.scene, challenge: s.challenge, material: '' };
+    state.name = state.name || s.label || s.topic;
+    state.answers = {};
+    state.jtbdAnswers = {};
+    state.finalPersona = null;
+    state.finalJTBD = null;
+    state.jtbdContextConfirmed = false;
+    state.chat = [];
+    syncInputsFromState();
+  }
   state.virtualHuman = JSON.parse(JSON.stringify(s));
   state.photo = s.photo || pickPortrait(s);
   state.vhSource = 'sample';
   state.jtbdContext = buildJTBDContextFromVH(state.virtualHuman, state.vhInput);
-  archiveCurrentProject(true);   // 样例也作为独立项目归档，不与已有项目互相覆盖
+  archiveCurrentProject(true);   // 样例也登记到虚拟人资产库，不丢
   renderVH(); renderCards(); renderJTBDContext(); renderDeliverable();
   toast('已载入具体样例虚拟人并自动归档，学员可直接用三类卡片探索');
 }
@@ -1140,7 +1311,7 @@ function renderDeliverable() {
         <button class="btn btn-primary" onclick="openChat(state.id)">问 TA</button>
         <button class="btn" onclick="exportProject()">导出项目包 .json</button>
         <button class="btn" onclick="document.getElementById('import-file').click()">导入项目包</button>
-        <button class="btn" onclick="archiveAndGoHome()">归档并回主页</button>
+        <button class="btn" onclick="finishAndArchive()">结束并归档</button>
       </div>
     </div>`;
 }
@@ -1273,13 +1444,18 @@ document.addEventListener('DOMContentLoaded', () => {
     projects = [projectFromState(state)];
     saveProjects(projects);
   }
+  // 把所有项目里已有的虚拟人补登进独立资产库，保证历史虚拟人不丢
+  projects.forEach(p => {
+    if (p.virtualHuman) registerVirtualHuman(p.virtualHuman, p.id, p.photo || p.virtualHuman.photo, p.vhInput?.topic, p.vhSource, p.createdAt);
+  });
   if (!state.id && projects.length) applyProject(projects[0]);
   syncInputsFromState();
   renderProjectBar();
   const hash = (location.hash || '').replace('#', '');
-  const view = ['home', 'archive', 'studio'].includes(hash) ? hash : 'home';
+  const view = ['home', 'archive', 'vh', 'studio'].includes(hash) ? hash : 'home';
   activateView(view);
   if (view === 'home') renderHome();
   if (view === 'archive') renderArchive();
+  if (view === 'vh') renderVirtualHumans();
   if (view === 'studio') { renderVH(); renderCards(); renderJTBDContext(); renderDeliverable(); }
 });

@@ -369,25 +369,27 @@ test('内置人形剪影/卡通线描头像均本地存在，且与内置样例�
 });
 
 // 21. 顶栏移除全局「问 TA」，标题一键回主页，三视图独立
-test('顶栏无全局问 TA；点击标题一键回主页；主页/归档页/设计舱三视图齐备', () => {
+test('顶栏无全局问 TA 与设计规范按钮；标题一键回主页；主页/归档页/已生成虚拟人/设计舱四视图齐备', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const nav = html.slice(html.indexOf('<nav>'), html.indexOf('</nav>'));
   assert.ok(!nav.includes('openChat()'), '顶部不应存在全局「问 TA」');
+  assert.ok(!nav.includes('openSpec()'), '顶部不应显示「设计规范 v1」按钮');
   assert.ok(nav.includes('onclick="goHome()"') && nav.includes('title="一键回到主页"'), '标题未绑定回主页');
-  assert.ok(nav.includes('onclick="goArchive()"'), '缺少归档页入口');
-  ['view-home', 'view-archive', 'view-studio'].forEach(id => assert.ok(html.includes(`id="${id}"`), '缺少视图 ' + id));
+  assert.ok(nav.includes('onclick="goVirtualHumans()"') && nav.includes('onclick="goArchive()"'), '缺少已生成虚拟人/归档页入口');
+  ['view-home', 'view-archive', 'view-vh', 'view-studio'].forEach(id => assert.ok(html.includes(`id="${id}"`), '缺少视图 ' + id));
   const js = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
   assert.ok(js.includes('function activateView(name)') && js.includes('function goHome()'), '缺少视图切换逻辑');
 });
 
-// 22. 主页：新启动项目 + 已启动项目与产出 + 归档页入口
-test('主页包含新启动项目表单、已启动的项目与产出、归档页入口', () => {
+// 22. 主页：坍缩的新启动项目 + 归档页与已生成虚拟人入口
+test('主页「新启动项目」默认坍缩；归档页与已生成虚拟人入口齐备', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  ['startNewProject()', 'new-proj-topic', 'home-projects-list', 'home-archive-num', 'archive-entry']
+  assert.ok(html.includes('id="new-proj-body" hidden'), '新启动项目未默认折叠');
+  ['toggleNewProject()', 'startNewProject()', 'new-proj-topic', 'home-archive-num', 'home-vh-num', 'archive-entry', 'vh-entry']
     .forEach(k => assert.ok(html.includes(k), '主页缺少 ' + k));
+  assert.ok(!html.includes('id="home-projects-list"'), '项目列表应统一放在归档页，避免主页重复');
   const js = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
   assert.ok(js.includes('function renderHome()') && js.includes('function renderArchive()'), '缺少主页/归档页渲染');
-  assert.ok(js.includes('Persona ${p.finalPersona') && js.includes('JTBD ${p.finalJTBD'), '项目列表未展示产出');
 });
 
 // 23. 多项目归档库：生成虚拟人后自动归档，问 TA 绑定具体项目
@@ -398,6 +400,27 @@ test('多项目独立存储并自动归档，问 TA 基于具体项目上下文�
   assert.ok(js.includes('archiveCurrentProject(true)'), '生成虚拟人后未自动归档');
   assert.ok(js.includes('function openProject(id)') && js.includes('function deleteProject(id'), '缺少项目打开与删除');
   assert.ok(js.includes('function chatTarget()') && js.includes('openChat(projectId = state.id)'), '问 TA 未绑定具体项目');
+});
+
+// 24. 归档页包含全部已启动项目和产出、完整度与结束归档
+test('归档页包含全部已启动项目与产出，并有完整度与结束归档功能', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  assert.ok(js.includes('function projectComplete(p)'), '缺少项目完整度计算');
+  assert.ok(js.includes('function finishAndArchive()') && js.includes('function finishProjectById(id'), '缺少结束归档功能');
+  assert.ok(js.includes('loadProjects().sort(') && !js.includes('loadProjects().filter(p => p.archived)'), '归档页不应过滤掉草稿/进行中项目');
+  assert.ok(js.includes('完整度 ${c.done}/${c.total}') && js.includes('Persona ${p.finalPersona') && js.includes('JTBD ${p.finalJTBD'), '未展示完整度与产出');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes('onclick="finishAndArchive()"'), '设计舱缺少结束归档按钮');
+  assert.ok(html.includes('id="archive-filters"'), '缺少归档页状态筛选');
+});
+
+// 25. 已生成虚拟人独立资产库：不丢失、可复用、可导出
+test('已生成虚拟人独立留存，支持复用到新项目与导出规范', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  assert.ok(js.includes("VP_VH_LIBRARY_KEY  = 'vp_virtual_humans_v1'"), '缺少虚拟人独立资产库');
+  assert.ok(js.includes('function registerVirtualHuman(') && js.includes('function renderVirtualHumans()'), '缺少虚拟人登记与展示');
+  assert.ok(js.includes('function reuseVirtualHuman(') && js.includes('function exportVHById('), '缺少虚拟人复用与导出');
+  assert.ok(js.includes('projects.forEach(p => {\n    if (p.virtualHuman) registerVirtualHuman'), '历史项目虚拟人未迁移到资产库');
 });
 
 console.log(`全部 ${passed} 项断言通过`);
