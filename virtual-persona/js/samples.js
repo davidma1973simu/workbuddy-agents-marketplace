@@ -11,7 +11,7 @@ const VP_SAMPLES = [
     scene: '工作日中午到楼下助餐点取餐',
     challenge: '独居老人不愿用助餐服务，怕被当成需要照顾的人',
     name: '周慧兰（68岁 · 退休语文教师 · 深圳福田）',
-    photo: 'assets/portraits/senior_woman.jpg',
+    photo: 'assets/portraits/sil-senior_woman.jpg',
     confidence: '中',
     source: 'sample',
     portrait: {
@@ -89,7 +89,7 @@ const VP_SAMPLES = [
     scene: '季度末小会议室与资深下属一对一',
     challenge: '要给资历更深的下属打B，怕伤关系也怕被说不敢管',
     name: '陈嘉豪（29岁 · 新任产品组长 · 深圳南山）',
-    photo: 'assets/portraits/young_man.jpg',
+    photo: 'assets/portraits/sil-young_man.jpg',
     confidence: '中',
     source: 'sample',
     portrait: {
@@ -167,7 +167,7 @@ const VP_SAMPLES = [
     scene: '周六下午夫妻带娃与婆婆在展厅看车',
     challenge: '自己是主驾，但婆婆出三分之一钱坚持要SUV',
     name: '林晓雯（34岁 · 独立设计师 · 杭州拱墅）',
-    photo: 'assets/portraits/biz_woman.jpg',
+    photo: 'assets/portraits/sil-biz_woman.jpg',
     confidence: '中',
     source: 'sample',
     portrait: {

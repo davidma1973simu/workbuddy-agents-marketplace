@@ -3,14 +3,14 @@
  * 用于 Persona 卡片与单页 PPT；用户也可上传自己的图片或点选替换。
  */
 const PORTRAITS = [
-  { id: 'senior_woman', file: 'assets/portraits/senior_woman.jpg', label: '年长女性', age: '60+', gender: 'f' },
-  { id: 'senior_man',   file: 'assets/portraits/senior_man.jpg',   label: '年长男性', age: '60+', gender: 'm' },
-  { id: 'mid_woman',    file: 'assets/portraits/mid_woman.jpg',    label: '中年女性', age: '45-59', gender: 'f' },
-  { id: 'mid_woman2',   file: 'assets/portraits/mid_woman2.jpg',   label: '中年女性', age: '40-55', gender: 'f' },
-  { id: 'mid_man',      file: 'assets/portraits/mid_man.jpg',      label: '中年男性', age: '40-55', gender: 'm' },
-  { id: 'biz_woman',    file: 'assets/portraits/biz_woman.jpg',    label: '职业女性', age: '30-45', gender: 'f' },
-  { id: 'young_woman',  file: 'assets/portraits/young_woman.jpg',  label: '年轻女性', age: '20-35', gender: 'f' },
-  { id: 'young_man',    file: 'assets/portraits/young_man.jpg',    label: '年轻男性', age: '20-40', gender: 'm' }
+  { id: 'senior_woman', file: 'assets/portraits/sil-senior_woman.jpg', label: '年长女性', age: '60+', gender: 'f' },
+  { id: 'senior_man',   file: 'assets/portraits/sil-senior_man.jpg',   label: '年长男性', age: '60+', gender: 'm' },
+  { id: 'mid_woman',    file: 'assets/portraits/sil-mid_woman.jpg',    label: '中年女性', age: '45-59', gender: 'f' },
+  { id: 'mid_woman2',   file: 'assets/portraits/sil-mid_woman2.jpg',   label: '中年女性', age: '40-55', gender: 'f' },
+  { id: 'mid_man',      file: 'assets/portraits/sil-mid_man.jpg',      label: '中年男性', age: '40-55', gender: 'm' },
+  { id: 'biz_woman',    file: 'assets/portraits/sil-biz_woman.jpg',    label: '职业女性', age: '30-45', gender: 'f' },
+  { id: 'young_woman',  file: 'assets/portraits/sil-young_woman.jpg',  label: '年轻女性', age: '20-35', gender: 'f' },
+  { id: 'young_man',    file: 'assets/portraits/sil-young_man.jpg',    label: '年轻男性', age: '20-40', gender: 'm' }
 ];
 
 /** 按年龄从虚拟人中解析数字；无年龄时返回 32 */
