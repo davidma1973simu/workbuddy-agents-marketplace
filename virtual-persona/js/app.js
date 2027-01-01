@@ -13,6 +13,7 @@ const VP_JTBD_CARDS_KEY  = 'vp_jtbd_cards_v1';
 const VP_AI_KEY          = 'vp_ai_config_v1';
 const VP_PROJECTS_KEY    = 'vp_projects_v1';   // 多项目归档库：每个主题/虚拟人一条记录
 const VP_VH_LIBRARY_KEY  = 'vp_virtual_humans_v1'; // 已生成虚拟人独立资产库，永不因换项目丢失
+const VP_DELETED_VH_KEY  = 'vp_deleted_vh_v1';     // 已删除虚拟人墓碑，防止打开旧项目时复活
 const VP_ACTIVE_KEY      = 'vp_active_project_v1';
 
 let state = {
@@ -91,13 +92,9 @@ function loadProjects() {
 }
 function saveProjects(list) {
   try { localStorage.setItem(VP_PROJECTS_KEY, JSON.stringify(list)); } catch (_) {}
-  const nav = document.getElementById('nav-archive-count');
-  if (nav) nav.textContent = String(list.length);
-  const num = document.getElementById('home-archive-num');
-  if (num) num.textContent = String(list.length);
 }
 
-// ── 已生成虚拟人独立资产库 ──
+// ── 已生成虚拟人独立资产库（唯一归档入口） ──
 function loadVHLibrary() {
   try {
     const list = JSON.parse(localStorage.getItem(VP_VH_LIBRARY_KEY) || '[]');
@@ -110,26 +107,57 @@ function saveVHLibrary(list) {
   if (nav) nav.textContent = String(list.length);
   const num = document.getElementById('home-vh-num');
   if (num) num.textContent = String(list.length);
+  const total = document.getElementById('vh-lib-total');
+  if (total) total.textContent = list.length + ' 位';
 }
-/** 每个生成过的虚拟人登记一次，按 vhId 去重；换项目也不丢 */
+function loadDeletedVH() {
+  try {
+    const list = JSON.parse(localStorage.getItem(VP_DELETED_VH_KEY) || '[]');
+    return Array.isArray(list) ? list : [];
+  } catch (_) { return []; }
+}
+/** 每个生成过的虚拟人登记一次，按 vhId 去重；复用时保留原始来源项目与主题 */
 function registerVirtualHuman(vh, projectId, photo, topic, source, createdAt) {
   if (!vh) return '';
   const vhId = vh.vhId || ('vh_' + String(projectId || '').replace(/^p_/, '') + '_' + Math.random().toString(36).slice(2, 6));
+  if (loadDeletedVH().includes(vhId)) return vhId; // 保留原 ID 持续识别墓碑，但不重新登记
   vh.vhId = vhId;
+  const old = loadVHLibrary().find(x => x.vhId === vhId);
   const entry = {
-    vhId, projectId: projectId || '', topic: topic || '',
-    name: vh.portrait?.name || vh.name || '未命名虚拟人', portrait: vh.portrait || {},
-    photo: photo || vh.photo || '', confidence: vh.confidence || '',
+    vhId, projectId: old?.projectId || projectId || '', topic: old?.topic || topic || '',
+    name: old?.name || vh.portrait?.name || vh.name || '未命名虚拟人', portrait: vh.portrait || {},
+    photo: photo || vh.photo || old?.photo || '', confidence: vh.confidence || '',
     modules: JSON.parse(JSON.stringify(vh.modules || {})),
     fourCards: Array.isArray(vh.fourCards) ? vh.fourCards.slice() : [],
     evidence: vh.evidence || null,
-    source: source || vh.source || 'ai',
-    createdAt: createdAt || new Date().toISOString()
+    source: old?.source || source || vh.source || 'ai',
+    createdAt: old?.createdAt || createdAt || new Date().toISOString()
   };
   const list = loadVHLibrary().filter(x => x.vhId !== vhId);
   list.unshift(entry);
   saveVHLibrary(list);
   return vhId;
+}
+/** 根据主题与身份推断可复用项目类型，返回 ≤30 字 Brief */
+function inferProjectCategory(text) {
+  const rules = [
+    [/养老|助餐|社区|邻里|老年/, '社区服务'],
+    [/医院|医疗|健康|护理|康复|药品/, '健康医疗'],
+    [/教育|学习|培训|课程|学员|教学/, '教育学习'],
+    [/绩效|团队|管理|职场|汇报|招聘|员工/, '职场管理'],
+    [/出行|电车|汽车|交通|通勤|打车/, '出行消费'],
+    [/购物|零售|电商|消费|品牌|门店/, '消费零售'],
+    [/自由职业|独立|设计|工作室|接单/, '自由职业']
+  ];
+  for (const [re, label] of rules) if (re.test(text)) return label;
+  return '同类';
+}
+function buildVHBrief(v) {
+  const topic = String(v.topic || '').trim() || '已有项目';
+  const short = topic.length > 10 ? topic.slice(0, 10) + '…' : topic;
+  const cat = inferProjectCategory(topic + ' ' + (v.portrait?.occupation || ''));
+  const raw = `来自「${short}」，可用于${cat}${cat === '同类' ? '项目' : '类项目'}`;
+  return raw.length > 30 ? raw.slice(0, 29) + '…' : raw;
 }
 /** 把当前工作状态摘成一条可归档、可迁移的项目记录 */
 function projectFromState(s) {
@@ -171,7 +199,7 @@ function createBlankProject(vhInput = {}) {
   currentCat = 'interview'; currentJtbdCat = 'task'; cardMode = 'explore';
   syncInputsFromState();
 }
-/** 生成虚拟人/载入样例/产出后自动进入归档页，并登记到虚拟人资产库 */
+/** 生成虚拟人/载入样例/产出后自动进入「已生成虚拟人」，并登记到虚拟人资产库 */
 function archiveCurrentProject(silent = false) {
   if (!state.id) state.id = uid();
   if (!state.name) state.name = state.vhInput?.topic || (state.virtualHuman?.portrait?.name || '未命名项目');
@@ -182,7 +210,7 @@ function archiveCurrentProject(silent = false) {
     state.virtualHuman.vhId = state.vhId;
   }
   saveState();
-  if (!silent) toast('项目已归档，可在归档页随时复用');
+  if (!silent) toast('项目已归档，可在「已生成虚拟人」随时复用');
 }
 /** 打开一条归档/进行中项目到五步设计舱 */
 function applyProject(p) {
@@ -252,14 +280,11 @@ function goHome() {
   activateView('home'); renderHome(); renderProjectBar();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
-function goArchive() {
-  activateView('archive'); renderArchive(); renderProjectBar();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-}
 function goVirtualHumans() {
   activateView('vh'); renderVirtualHumans(); renderProjectBar();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
+const goArchive = goVirtualHumans; // 兼容旧书签 #archive，界面唯一入口为「已生成虚拟人」
 function goStudio() {
   activateView('studio'); renderProjectBar(); renderVH(); renderCards(); renderJTBDContext(); renderDeliverable();
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -279,8 +304,8 @@ function finishAndArchive() {
   state.archived = true;
   state.archivedAt = state.archivedAt || new Date().toISOString();
   saveState();
-  renderArchive(); renderDeliverable();
-  toast(state.finished ? '项目已完整结束归档，可在归档页随时打开复用' : '已取消结束归档，可继续编辑');
+  renderVirtualHumans(); renderDeliverable();
+  toast(state.finished ? '项目已完整结束归档，可在「已生成虚拟人」随时打开复用' : '已取消结束归档，可继续编辑');
 }
 function finishProjectById(id, ev) {
   if (ev) ev.stopPropagation();
@@ -295,7 +320,7 @@ function finishProjectById(id, ev) {
   const list = loadProjects().map(x => x.id === id ? p : x);
   saveProjects(list);
   if (state.id === id) applyProject(p);
-  renderProjectBar(); renderArchive(); renderDeliverable();
+  renderProjectBar(); renderVirtualHumans(); renderDeliverable();
   toast(p.finished ? '项目已结束归档' : '已取消结束归档，可继续编辑');
 }
 function toggleNewProject() {
@@ -325,7 +350,7 @@ function startNewProject() {
   const arrow = document.getElementById('new-proj-arrow');
   if (arrow) arrow.textContent = '展开 ▾';
   goStep(1);
-  toast('新项目已启动，生成虚拟人后自动进入归档页');
+  toast('新项目已启动，生成虚拟人后自动进入「已生成虚拟人」');
 }
 function openProject(id) {
   const p = loadProjects().find(x => x.id === id);
@@ -343,14 +368,14 @@ function deleteProject(id, ev) {
     if (list.length) applyProject(list[0]); else createBlankProject();
     saveState();
   }
-  renderHome(); renderArchive();
+  renderHome(); renderVirtualHumans();
   toast('项目已删除，虚拟人资产仍可复用');
 }
 let archiveFilter = 'all';
 function setArchiveFilter(f) {
   archiveFilter = f;
   document.querySelectorAll('#archive-filters .filter-tab').forEach(b => b.classList.toggle('active', b.dataset.filter === f));
-  renderArchive();
+  renderVirtualHumans();
 }
 function renderItemHTML(p) {
   const e = escapeHtml;
@@ -396,52 +421,67 @@ function renderHome() {
     ['已产出 Persona', list.filter(p => p.finalPersona).length],
     ['已产出 JTBD', list.filter(p => p.finalJTBD).length]
   ].map(([k, v]) => `<div class="stat-pill"><b>${v}</b>${k}</div>`).join('');
-  const num = document.getElementById('home-archive-num');
-  if (num) num.textContent = String(list.length);
-  const nav = document.getElementById('nav-archive-count');
-  if (nav) nav.textContent = String(list.length);
   const vnum = document.getElementById('home-vh-num');
   if (vnum) vnum.textContent = String(vhCount);
   const vnav = document.getElementById('nav-vh-count');
   if (vnav) vnav.textContent = String(vhCount);
+  const vtotal = document.getElementById('vh-lib-total');
+  if (vtotal) vtotal.textContent = vhCount + ' 位';
 }
-function renderArchive() {
-  const q = (document.getElementById('archive-search')?.value || '').trim().toLowerCase();
-  const list = loadProjects().sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
-  const filtered = list.filter(p => archiveFilter === 'active' ? !p.finished : archiveFilter === 'finished' ? p.finished : true);
-  const hit = q ? filtered.filter(p => {
-    const port = p.virtualHuman?.portrait || {};
-    return [p.name, p.vhInput?.topic, p.vhInput?.scene, port.name, port.occupation, port.city]
-      .some(v => String(v || '').toLowerCase().includes(q));
-  }) : filtered;
-  const out = document.getElementById('archive-list');
-  if (out) out.innerHTML = hit.length
-    ? hit.map(renderItemHTML).join('')
-    : `<div class="empty-state">${list.length ? '没有匹配的项目' : '暂无已启动项目。回主页点「＋ 新启动项目」开始。'}</div>`;
-}
-/** 已生成虚拟人资产库：独立留存、可复用、可问 TA、可导出 */
+/** 唯一归档视图「已生成虚拟人」：虚拟人资产（含 Brief、删除）+ 全部已启动项目与产出 */
 function renderVirtualHumans() {
   const q = (document.getElementById('vh-search')?.value || '').trim().toLowerCase();
-  const list = loadVHLibrary().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-  const hit = q ? list.filter(v => [v.name, v.portrait?.occupation, v.portrait?.city, v.topic]
-    .some(x => String(x || '').toLowerCase().includes(q))) : list;
   const e = escapeHtml;
+  const vhList = loadVHLibrary().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  const vhHit = q ? vhList.filter(v => [v.name, v.portrait?.occupation, v.portrait?.city, v.topic, buildVHBrief(v)]
+    .some(x => String(x || '').toLowerCase().includes(q))) : vhList;
   const out = document.getElementById('vh-lib-list');
-  if (!out) return;
-  out.innerHTML = hit.length ? hit.map(v => `<div class="vh-lib-item">
+  if (out) out.innerHTML = vhHit.length ? vhHit.map(v => `<div class="vh-lib-item">
     <img src="${e(v.photo || '')}" alt="">
     <div class="proj-main">
       <div class="proj-title">${e(v.name)} <span class="badge">${e(v.source === 'sample' ? '教学样例' : v.source === 'reuse' ? '复用' : 'AI 生成')}</span></div>
       <div class="proj-sub">${e([v.portrait?.age, v.portrait?.occupation, v.portrait?.city].filter(Boolean).join(' · '))}</div>
-      <div class="proj-sub">项目主题：${e(v.topic || '—')} · ${e(String(v.createdAt || '').slice(0, 10))}</div>
+      <div class="vh-brief">${e(buildVHBrief(v))}</div>
       <div class="proj-actions" style="margin-top:10px">
         <button class="btn btn-sm btn-primary" onclick="reuseVirtualHuman('${e(v.vhId)}')">复用到新项目</button>
         ${v.projectId ? `<button class="btn btn-sm" onclick="openProject('${e(v.projectId)}')">打开所在项目</button>
         <button class="btn btn-sm" onclick="openChat('${e(v.projectId)}')">问 TA</button>` : ''}
         <button class="btn btn-sm" onclick="exportVHById('${e(v.vhId)}')">导出规范</button>
+        <button class="btn btn-sm btn-del" onclick="deleteVirtualHuman('${e(v.vhId)}', event)">删除</button>
       </div>
     </div>
   </div>`).join('') : '<div class="empty-state">还没有已生成的虚拟人。启动项目并生成虚拟人后会自动收录到这里。</div>';
+
+  const projects = loadProjects().sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  const filtered = projects.filter(p => archiveFilter === 'active' ? !p.finished : archiveFilter === 'finished' ? p.finished : true);
+  const pHit = q ? filtered.filter(p => {
+    const port = p.virtualHuman?.portrait || {};
+    return [p.name, p.vhInput?.topic, p.vhInput?.scene, port.name, port.occupation, port.city]
+      .some(x => String(x || '').toLowerCase().includes(q));
+  }) : filtered;
+  const pout = document.getElementById('archive-list');
+  if (pout) pout.innerHTML = pHit.length
+    ? pHit.map(renderItemHTML).join('')
+    : `<div class="empty-state">${projects.length ? '没有匹配的项目' : '暂无已启动项目。回主页点「＋ 新启动项目」开始。'}</div>`;
+  const nav = document.getElementById('nav-vh-count');
+  if (nav) nav.textContent = String(vhList.length);
+  const hnum = document.getElementById('home-vh-num');
+  if (hnum) hnum.textContent = String(vhList.length);
+  const vtotal = document.getElementById('vh-lib-total');
+  if (vtotal) vtotal.textContent = vhList.length + ' 位';
+}
+/** 删除已生成虚拟人；记墓碑防止打开历史项目时复活，历史项目与产出保留 */
+function deleteVirtualHuman(vhId, ev) {
+  if (ev) ev.stopPropagation();
+  const v = loadVHLibrary().find(x => x.vhId === vhId);
+  if (!v) return;
+  if (!confirm(`确定删除已生成虚拟人「${v.name}」？删除后不再出现在资产库，历史项目与产出仍保留。`)) return;
+  const tombstones = loadDeletedVH();
+  if (!tombstones.includes(vhId)) tombstones.push(vhId);
+  try { localStorage.setItem(VP_DELETED_VH_KEY, JSON.stringify(tombstones)); } catch (_) {}
+  saveVHLibrary(loadVHLibrary().filter(x => x.vhId !== vhId));
+  renderVirtualHumans(); renderHome();
+  toast('已生成虚拟人已删除');
 }
 function reuseVirtualHuman(vhId) {
   const v = loadVHLibrary().find(x => x.vhId === vhId);
@@ -1292,7 +1332,7 @@ function renderDeliverable() {
   out.innerHTML = `
     <div class="card deliverable">
       <h3>最终交付 · 两项可复用的核心资产</h3>
-      <div class="muted">该项目已自动归档，可在主页或归档页随时打开复用；导出「项目包」即可迁移到另一台机器或分享给学员。「问 TA」会基于本项目的主题、虚拟人设定、探索回答、Persona 与 JTBD 综合回应。</div>
+      <div class="muted">该项目已自动归档，可在顶栏「已生成虚拟人」随时打开复用；导出「项目包」即可迁移到另一台机器或分享给学员。「问 TA」会基于本项目的主题、虚拟人设定、探索回答、Persona 与 JTBD 综合回应。</div>
       <div class="d-grid">
         <div class="d-box">
           <b>1. 创新挑战主题</b>
@@ -1452,10 +1492,9 @@ document.addEventListener('DOMContentLoaded', () => {
   syncInputsFromState();
   renderProjectBar();
   const hash = (location.hash || '').replace('#', '');
-  const view = ['home', 'archive', 'vh', 'studio'].includes(hash) ? hash : 'home';
+  const view = hash === 'archive' ? 'vh' : ['home', 'vh', 'studio'].includes(hash) ? hash : 'home';
   activateView(view);
   if (view === 'home') renderHome();
-  if (view === 'archive') renderArchive();
   if (view === 'vh') renderVirtualHumans();
   if (view === 'studio') { renderVH(); renderCards(); renderJTBDContext(); renderDeliverable(); }
 });

@@ -28,7 +28,7 @@ nav { height: 58px; background: var(--bg2); border-bottom: 1px solid var(--borde
 .nav-btn:hover { color: var(--text); border-color: var(--accent); }
 .nav-count { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 9px; background: rgba(99,102,241,.2); color: var(--accent2); font-size: 11px; }
 
-/* ── 三视图：主页 / 归档页 / 设计舱 ── */
+/* ── 三视图：主页 / 已生成虚拟人 / 设计舱 ── */
 .view { display: none; }
 .view.active { display: block; }
 .wrap { max-width: 1120px; margin: 0 auto; padding: 26px 24px 72px; }
@@ -38,13 +38,11 @@ nav { height: 58px; background: var(--bg2); border-bottom: 1px solid var(--borde
 .home-stats { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
 .stat-pill { padding: 6px 12px; background: var(--bg2); border: 1px solid var(--border); border-radius: 20px; font-size: 12px; color: var(--text2); }
 .stat-pill b { color: var(--text); font-size: 14px; margin-right: 4px; }
-.home-top { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
-.archive-entry { cursor: pointer; transition: .2s; background: linear-gradient(135deg, #1e1b4b, #161b27); border-color: #4338ca; }
-.archive-entry:hover { border-color: var(--accent2); transform: translateY(-1px); }
+.home-top { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: start; }
 .vh-entry { cursor: pointer; transition: .2s; background: linear-gradient(135deg, #0f2f2a, #161b27); border-color: #0e6b50; }
 .vh-entry:hover { border-color: var(--green); transform: translateY(-1px); }
-.vh-entry .ae-num { color: #6ee7b7; }
-.vh-entry .ae-go { color: #6ee7b7; }
+.vh-entry .ae-num { color: #6ee7b7; font-size: 34px; font-weight: 800; line-height: 1.2; margin: 8px 0 4px; }
+.vh-entry .ae-go { color: #6ee7b7; display: inline-block; margin-top: 12px; font-size: 13px; font-weight: 700; }
 .collapse-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; }
 .collapse-head .card-sub { margin-bottom: 0; margin-top: 3px; }
 .collapse-arrow { font-size: 12px; color: var(--accent2); font-weight: 700; white-space: nowrap; }
@@ -56,8 +54,11 @@ nav { height: 58px; background: var(--bg2); border-bottom: 1px solid var(--borde
 .vh-lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
 .vh-lib-item { display: flex; gap: 14px; background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px 16px; }
 .vh-lib-item img { width: 62px; height: 76px; object-fit: cover; border-radius: 8px; flex-shrink: 0; }
-.archive-entry .ae-num { font-size: 38px; font-weight: 800; color: #a5b4fc; line-height: 1.2; margin: 8px 0 4px; }
-.archive-entry .ae-go { display: inline-block; margin-top: 14px; font-size: 13px; font-weight: 700; color: #a5b4fc; }
+.vh-brief { font-size: 12px; line-height: 1.5; color: var(--green); margin-top: 8px; padding: 5px 8px; background: rgba(16,185,129,.08); border-left: 2px solid var(--green); border-radius: 0 4px 4px 0; }
+.btn-del { color: #fda4af; border-color: rgba(244,63,94,.35); }
+.btn-del:hover { color: #fff; border-color: #f43f5e; background: rgba(244,63,94,.16); }
+.vh-section-title { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 800; margin: 0 0 12px; }
+.vh-section-title span { font-size: 12px; font-weight: 400; color: var(--text3); }
 .project-list { display: flex; flex-direction: column; gap: 10px; }
 .proj-item { display: flex; gap: 14px; align-items: flex-start; background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px 16px; }
 .proj-item img { width: 46px; height: 56px; object-fit: cover; border-radius: 6px; background: var(--bg2); flex-shrink: 0; }
@@ -267,7 +268,6 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.7; }
   <button class="nav-logo" onclick="goHome()" title="一键回到主页">虚拟人设计舱 <span>Virtual Persona Studio · Persona + JTBD</span></button>
   <div class="nav-spacer"></div>
   <button class="nav-btn" onclick="goVirtualHumans()">已生成虚拟人 <span class="nav-count" id="nav-vh-count">0</span></button>
-  <button class="nav-btn" onclick="goArchive()">归档页 <span class="nav-count" id="nav-archive-count">0</span></button>
   <button class="nav-btn" onclick="openAIConfig()">AI 设置</button>
 </nav>
 
@@ -276,12 +276,12 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.7; }
   <div class="wrap">
     <div class="home-hero">
       <h1>虚拟人设计舱</h1>
-      <p>围绕创新挑战主题，让 AI 设计具体虚拟人；学员用三类探索卡片与 JTBD 卡片挖掘需求，产出可复用的 Persona 与 JTBD 资产。所有已启动项目与产出都在归档页，已生成虚拟人独立留存，随时复用。</p>
+      <p>围绕创新挑战主题，让 AI 设计具体虚拟人；学员用三类探索卡片与 JTBD 卡片挖掘需求，产出可复用的 Persona 与 JTBD 资产。已生成虚拟人与全部已启动项目、产出统一收口在「已生成虚拟人」。</p>
       <div class="home-stats" id="home-stats"></div>
     </div>
     <div class="card" style="margin-bottom:16px">
       <div class="collapse-head" onclick="toggleNewProject()">
-        <div><div class="card-title" style="margin:0">＋ 新启动项目</div><div class="card-sub">填写创新挑战，创建独立项目；生成虚拟人后自动进入归档页</div></div>
+        <div><div class="card-title" style="margin:0">＋ 新启动项目</div><div class="card-sub">填写创新挑战，创建独立项目；生成虚拟人后自动进入「已生成虚拟人」</div></div>
         <span class="collapse-arrow" id="new-proj-arrow">展开 ▾</span>
       </div>
       <div id="new-proj-body" hidden>
@@ -299,33 +299,26 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.7; }
       </div>
     </div>
     <div class="home-top">
-      <div class="card archive-entry" onclick="goArchive()" title="进入归档页">
-        <div class="card-title">归档页</div>
-        <div class="card-sub">全部已启动项目、产出与完整度；继续、结束归档、导出复用</div>
-        <div class="ae-num" id="home-archive-num">0</div>
-        <div class="muted">个已启动项目</div>
-        <div class="ae-go">进入归档页 →</div>
-      </div>
       <div class="card vh-entry" onclick="goVirtualHumans()" title="查看已生成虚拟人">
         <div class="card-title">已生成虚拟人</div>
-        <div class="card-sub">系统已完成的全部虚拟人，独立留存，可直接复用到新项目</div>
+        <div class="card-sub">系统已完成的全部虚拟人，连同已启动项目与产出都在这里；可复用、问 TA、删除</div>
         <div class="ae-num" id="home-vh-num">0</div>
         <div class="muted">位已生成虚拟人</div>
-        <div class="ae-go">查看虚拟人 →</div>
+        <div class="ae-go">查看已生成虚拟人 →</div>
       </div>
     </div>
   </div>
 </div>
 
-<!-- 视图 2：归档页（全部已启动项目与产出） -->
-<div id="view-archive" class="view">
+<!-- 视图 2：已生成虚拟人（唯一归档入口：虚拟人资产 + 已启动项目与产出） -->
+<div id="view-vh" class="view">
   <div class="wrap">
     <div class="home-hero">
-      <h1>归档页</h1>
-      <p>所有已启动项目与产出都在这里：草稿、进行中、已结束归档。每个项目显示完整度，可继续、结束归档、问 TA 或导出项目包；已生成虚拟人单独保存在顶栏「已生成虚拟人」。</p>
+      <h1>已生成虚拟人</h1>
+      <p>AI 已生成的虚拟人独立留存于此，每位下方标明来源与可用项目；下方同时收录全部已启动项目与产出，可继续、结束归档或删除。</p>
     </div>
     <div class="archive-tools">
-      <input type="text" id="archive-search" placeholder="搜索主题、虚拟人姓名或身份…" oninput="renderArchive()">
+      <input type="text" id="vh-search" placeholder="搜索虚拟人、主题或项目…" oninput="renderVirtualHumans()">
       <div class="filter-tabs" id="archive-filters">
         <button class="filter-tab active" data-filter="all" onclick="setArchiveFilter('all')">全部</button>
         <button class="filter-tab" data-filter="active" onclick="setArchiveFilter('active')">进行中</button>
@@ -333,22 +326,13 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.7; }
       </div>
       <button class="btn btn-sm" onclick="goHome()">← 回主页</button>
     </div>
-    <div class="project-list" id="archive-list"></div>
-  </div>
-</div>
-
-<!-- 视图 2B：已生成虚拟人资产库 -->
-<div id="view-vh" class="view">
-  <div class="wrap">
-    <div class="home-hero">
-      <h1>已生成虚拟人</h1>
-      <p>系统已完成生成的虚拟人独立留存于此，不会因为换项目或换人而丢失。可直接复用到新项目、向 TA 提问或导出规范。</p>
-    </div>
-    <div class="archive-tools">
-      <input type="text" id="vh-search" placeholder="搜索姓名、身份或城市…" oninput="renderVirtualHumans()">
-      <button class="btn btn-sm" onclick="goHome()">← 回主页</button>
-    </div>
+    <div class="vh-section-title">虚拟人资产 <span id="vh-lib-total">0 位</span></div>
     <div class="vh-lib-grid" id="vh-lib-list"></div>
+    <div class="card" style="margin-top:20px">
+      <div class="card-title">已启动项目与产出</div>
+      <div class="card-sub">草稿、进行中、已结束归档均在此；显示完整度与 Persona / JTBD 产出，可继续、问 TA、导出或删除</div>
+      <div class="project-list" id="archive-list"></div>
+    </div>
   </div>
 </div>
 
@@ -535,10 +519,10 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.7; }
 <input type="file" id="photo-upload" accept="image/*" hidden onchange="uploadPortrait(event)">
 <div class="toast-wrap" id="toast-wrap"></div>
 
-<script src="js/portraits.js?v=20261231e"></script>
-<script src="js/samples.js?v=20261231e"></script>
-<script src="js/spec.js?v=20261231e"></script>
-<script src="js/pptx.js?v=20261231e"></script>
-<script src="js/app.js?v=20261231e"></script>
+<script src="js/portraits.js?v=20270101a"></script>
+<script src="js/samples.js?v=20270101a"></script>
+<script src="js/spec.js?v=20270101a"></script>
+<script src="js/pptx.js?v=20270101a"></script>
+<script src="js/app.js?v=20270101a"></script>
 </body>
 </html>
